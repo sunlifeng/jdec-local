@@ -25,7 +25,7 @@ import {
   searchSymbols,
   listStrings,
 } from '../analysis.js';
-import { pathToClassName } from '../jar.js';
+import { pathToClassName, classifyClasses, filterByScope, type ClassScope } from '../jar.js';
 import { ConstantType } from 'java-class-tools';
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }> };
@@ -74,6 +74,10 @@ export function createServer(): McpServer {
           minMajor = Math.min(minMajor, cf.major_version);
           maxMajor = Math.max(maxMajor, cf.major_version);
         }
+        // Classify classes into app / lib / loader buckets so the agent knows
+        // whether the JAR bundles dependencies (e.g. Spring Boot fat JAR) and
+        // can pass scope=app to list_classes / decompile_sources.
+        const scopeClass = classifyClasses(session.jar);
         return json({
           jar_id: session.id,
           filename: session.jar.filename,
@@ -88,6 +92,22 @@ export function createServer(): McpServer {
             nested_jars: session.jar.nestedJars.length,
             unreadable_classes: unreadable,
           },
+          // Source-export scope: which classes are the user's own code vs deps.
+          // Spring Boot fat JARs put app code under BOOT-INF/classes and deps
+          // under BOOT-INF/lib/*.jar; plain JARs with bundled nested archives
+          // tag classes inside those archives as lib.
+          source_scope: {
+            is_spring_boot: scopeClass.isSpringBoot,
+            has_nested: scopeClass.hasNested,
+            app_classes: scopeClass.counts.app,
+            lib_classes: scopeClass.counts.lib,
+            loader_classes: scopeClass.counts.loader,
+            hint: scopeClass.isSpringBoot
+              ? 'Spring Boot fat JAR — pass scope=app to list_classes/decompile_sources to skip BOOT-INF/lib deps + boot loader (recommended). scope=all includes everything.'
+              : (scopeClass.hasNested && scopeClass.counts.lib > 0
+                ? 'JAR bundles nested dependency archives — pass scope=app to skip them (recommended). scope=all includes everything.'
+                : 'No bundled dependencies detected; scope has no effect.'),
+          },
           total_uncompressed_bytes: session.jar.totalBytes,
           expires_at: null,
         });
@@ -100,25 +120,41 @@ export function createServer(): McpServer {
   // ---- list_classes -------------------------------------------------------
   server.tool(
     'list_classes',
-    'List classes in an opened JAR, with optional substring pattern filter and pagination.',
+    'List classes in an opened JAR, with optional substring pattern filter, scope filter, and pagination. Use scope=app (default) to list only the user\'s application code — for Spring Boot fat JARs this skips BOOT-INF/lib/*.jar dependencies and the boot loader; for plain JARs with bundled nested archives it skips classes inside them. Use scope=all to list everything. The open_jar result\'s source_scope field tells you which scope applies.',
     {
       jar_id: z.string(),
       pattern: z.string().optional().describe('Case-insensitive substring to filter class names.'),
+      scope: z.enum(['app', 'all', 'loader'] as const).optional().describe('Filter by class origin: "app" = user application code (default, skips bundled deps), "all" = every class, "loader" = only the Spring Boot launcher. Use "app" for Spring Boot fat JARs to avoid listing hundreds of third-party dependency classes.'),
       offset: z.number().int().nonnegative().optional().default(0),
       limit: z.number().int().positive().max(500).optional().default(100),
     },
-    async ({ jar_id, pattern, offset, limit }) => {
+    async ({ jar_id, pattern, scope, offset, limit }) => {
       const session = getSession(jar_id);
       if (!session) return error('session not found; call open_jar first');
-      let names = listClassNames(session);
+      const scopeVal = (scope ?? 'app') as 'app' | 'all' | 'loader';
+      // Apply scope filter first (on entries, before converting to names).
+      const classification = classifyClasses(session.jar);
+      const scopedEntries = filterByScope(session.jar.classEntries, classification, scopeVal);
+      let names = scopedEntries.map((e) => pathToClassName(e.path));
       if (pattern) {
         const p = pattern.toLowerCase();
         names = names.filter((n) => n.toLowerCase().includes(p));
       }
+      names.sort();
       const total = names.length;
       const slice = names.slice(offset as number, (offset as number) + (limit as number));
       return json({
         items: slice.map((name) => ({ name, kind: 'class' })),
+        scope: {
+          requested: scopeVal,
+          is_spring_boot: classification.isSpringBoot,
+          has_nested: classification.hasNested,
+          total_in_scope: total,
+          total_in_jar: session.jar.classEntries.length,
+          app_classes: classification.counts.app,
+          lib_classes: classification.counts.lib,
+          loader_classes: classification.counts.loader,
+        },
         page: {
           offset: offset as number,
           limit: limit as number,
@@ -285,6 +321,90 @@ export function createServer(): McpServer {
       } catch (e) {
         return error((e as Error).message);
       }
+    },
+  );
+
+  // ---- decompile_sources (batch, scope-aware) -----------------------------
+  // MCP equivalent of the web UI's "/decompile-zip" / "/decompile-all".
+  // Decompiles many classes in one call, honoring the same app/lib/loader
+  // scope filtering. Returns concatenated Java source (text) by default; the
+  // agent can then save it or extract individual classes. Each class block is
+  // prefixed with a header naming the engine that produced it (incl. fallback
+  // attempts), so engine selection is transparent.
+  server.tool(
+    'decompile_sources',
+    'Batch-decompile multiple classes to Java source in a single call. Defaults to scope=app (only the user\'s application code) — for Spring Boot fat JARs this skips BOOT-INF/lib/*.jar dependencies and the boot loader, and for plain JARs with bundled nested archives it skips classes inside them. Pass scope=all to decompile everything. Each class goes through the full vineflower→cfr→procyon→fernflower fallback chain. Use this when you need the whole project\'s source (e.g. to reconstruct an editable source tree), not just one class.',
+    {
+      jar_id: z.string(),
+      scope: z.enum(['app', 'all', 'loader'] as const).optional().describe('Which classes to decompile: "app" = user application code only (default, recommended — skips bundled deps), "all" = every class including dependencies, "loader" = only the Spring Boot launcher. Use "app" for Spring Boot fat JARs to avoid decompiling hundreds of third-party classes.'),
+      pattern: z.string().optional().describe('Optional case-insensitive substring to further filter class names (applied after scope). Useful to decompile just one package, e.g. "com.example".'),
+      engine: z.enum(['vineflower', 'cfr', 'procyon', 'fernflower'] as const).optional().describe('Preferred decompiler engine. If it fails on a class, fallback engines are tried automatically. The per-class header reports which engine actually produced each block.'),
+      limit: z.number().int().positive().max(2000).optional().describe('Max classes to decompile in this call (default 500). Each class spawns a JVM, so very large batches are slow; page with offset if needed.'),
+      offset: z.number().int().nonnegative().optional().describe('Skip this many in-scope classes before starting (default 0). Use for paging through very large JARs.'),
+    },
+    async ({ jar_id, scope, pattern, engine, limit, offset }) => {
+      const session = getSession(jar_id);
+      if (!session) return error('session not found; call open_jar first');
+      const scopeVal = (scope ?? 'app') as 'app' | 'all' | 'loader';
+      const classification = classifyClasses(session.jar);
+      // Scope → entries, then drop inner classes (their parent bundles them).
+      let entries = filterByScope(session.jar.classEntries, classification, scopeVal)
+        .filter((e) => !e.path.includes('$'));
+      if (pattern) {
+        const p = pattern.toLowerCase();
+        entries = entries.filter((e) => pathToClassName(e.path).toLowerCase().includes(p));
+      }
+      entries.sort((a, b) => a.path.localeCompare(b.path));
+      const total = entries.length;
+      const off = (offset as number) ?? 0;
+      const lim = Math.min((limit as number) ?? 500, 2000);
+      const page = entries.slice(off, off + lim);
+      if (page.length === 0) {
+        return json({
+          scope: { requested: scopeVal, total_in_scope: total, is_spring_boot: classification.isSpringBoot },
+          decompiled: 0,
+          message: 'No classes matched the scope/pattern. Try scope=all or adjust pattern.',
+        });
+      }
+      // For Spring Boot app classes, strip BOOT-INF/classes/ from the class
+      // name so the block HEADER uses the real package-qualified name. This is
+      // display-only — decompile() must receive the FULL dotted name because
+      // findClassEntry looks it up by pathToClassName(entry.path), which for a
+      // Spring Boot app class is "BOOT-INF.classes.com.example.App".
+      const displayName = (entry: typeof page[number]) => {
+        if (entry.path.startsWith('BOOT-INF/classes/')) {
+          const sub = entry.path.slice('BOOT-INF/classes/'.length).replace(/\.class$/i, '').replace(/\//g, '.');
+          return sub || pathToClassName(entry.path);
+        }
+        return pathToClassName(entry.path);
+      };
+      const parts: string[] = [];
+      const scopeNote = scopeVal === 'all' ? 'all classes (including dependencies)' :
+        classification.isSpringBoot ? `app code only (Spring Boot — ${classification.counts.lib} lib + ${classification.counts.loader} loader classes skipped)` :
+        classification.hasNested ? `app code only (${classification.counts.lib} classes in nested dependency archives skipped)` :
+        'all classes (no bundled dependencies detected)';
+      parts.push(`// Decompiled from ${session.jar.filename} using ${engine || 'vineflower (auto)'}\n// Scope: ${scopeNote}\n// ${total} class(es) in scope${pattern ? ` matching "${pattern}"` : ''}; decompiling ${page.length} (offset ${off})\n// Generated by jdec-local\n`);
+      let okCount = 0;
+      let errCount = 0;
+      const engineUsage = new Map<string, number>();
+      for (const entry of page) {
+        // Full dotted name for decompile() lookup; pretty name for the header.
+        const fullName = pathToClassName(entry.path);
+        const label = displayName(entry);
+        try {
+          const r = await decompile(session, fullName, { engine: engine as Engine | undefined });
+          const attemptsInfo = r.attempts.map((a) => `${a.engine}:${a.ok ? 'ok' : 'fail'}`).join(', ');
+          parts.push(`\n/****** ${label} ******/\n// engine: ${r.engine}${r.cached ? ' (cached)' : ''} · attempts: ${attemptsInfo}\n\n${r.source}\n`);
+          okCount++;
+          engineUsage.set(r.engine, (engineUsage.get(r.engine) || 0) + 1);
+        } catch {
+          parts.push(`\n/****** ${label} — DECOMPILATION FAILED (all engines exhausted) ******/\n\n`);
+          errCount++;
+        }
+      }
+      const engineStats = Array.from(engineUsage.entries()).map(([e, n]) => `${e}:${n}`).join(', ');
+      parts.push(`\n// ---- end of output (${okCount} succeeded, ${errCount} failed) · engine usage: ${engineStats || 'none'} ----\n`);
+      return text(parts.join(''));
     },
   );
 

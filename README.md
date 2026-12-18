@@ -14,23 +14,35 @@ Open local JARs and `.class` files, browse classes, search strings, disassemble 
 
 ## Status — Phase 1 + 2 + 3 (MCP server + advanced analysis + Web UI)
 
-A complete local jdec.app clone: **MCP server** (12 tools) **+ Web UI** (drag-drop, tree browser, multi-engine decompiler, bytecode viewer, string search, security scan).
+A complete local jdec.app clone: **MCP server** (15 tools) **+ Web UI** (drag-drop, tree browser, multi-engine decompiler, bytecode viewer, string search, security scan).
 
 | Tool / Endpoint | What it does | MCP | Web |
 |---|---|---|---|
-| `open_jar` / `POST /api/open` | Open local JAR/.class by path | ✅ | ✅ |
+| `open_jar` / `POST /api/open` | Open local JAR/.class by path (reports Spring Boot / nested-dep scope) | ✅ | ✅ |
 | `POST /api/upload` | Upload JAR bytes (raw POST, no multipart) | n/a | ✅ |
-| `list_classes` / `GET .../classes` | List classes with filter + pagination | ✅ | ✅ |
+| `list_classes` / `GET .../classes` | List classes with filter + **scope** (app/all/loader) + pagination | ✅ | ✅ |
 | `class_info` / `GET .../class-info` | Members, modifiers, super, interfaces, version | ✅ | ✅ |
 | `search_strings` / `GET .../search-strings` | Cross-JAR string search, tagged | ✅ | ✅ |
 | `get_bytecode` / `GET .../bytecode` | Disassemble JVM instructions | ✅ | ✅ |
 | `decompile` / `GET .../decompile` | Vineflower/CFR/Procyon/Fernflower + fallback + method slice | ✅ | ✅ |
+| `decompile_sources` / `GET .../decompile-zip`, `.../decompile-all` | **Batch decompile** with app/all/loader scope (Spring Boot deps auto-skipped) | ✅ | ✅ |
 | `find_references` / `GET .../find-references` | Reverse-lookup ref sites (bytecode + attributes) | ✅ | ✅ |
 | `external_refs` / `GET .../external-refs` | Dependency map (jdk vs thirdparty) | ✅ | ✅ |
 | `list_static_initializers` / `GET .../static-initializers` | **Security scan** of `<clinit>` (Runtime.exec / loadLibrary) | ✅ | ✅ |
 | `reachability` / `GET .../reachability` | Call-graph BFS + dead-code + cycle detection | ✅ | ✅ |
 | `get_usage` / `GET /api/usage` | Engine status + open sessions | ✅ | ✅ |
 | `close_jar` / `DELETE /api/sessions/:id` | Close session + free cache | ✅ | ✅ |
+
+### Spring Boot fat-JAR scope filtering
+
+Importing a Spring Boot fat JAR no longer decompiles hundreds of third-party dependencies from `BOOT-INF/lib/*.jar`. Every class is classified as **app** (your code), **lib** (bundled deps), or **loader** (Spring Boot launcher), and source-export operations default to **app-only**:
+
+- `open_jar` returns `source_scope` showing the bucket counts + a hint
+- `list_classes` and `decompile_sources` accept `scope=app|all|loader` (default `app`)
+- `GET .../decompile-zip` and `GET .../decompile-all` accept `?scope=app|all|loader` (default `app`)
+- The Web UI shows a second menu item ("Download ALL sources incl. deps") only when bundled deps are detected
+
+For plain JARs with bundled nested archives (not Spring Boot), classes inside those nested archives are likewise skipped under `scope=app`. Single-dependency JARs are unaffected. Pass `scope=all` anywhere to get the old "everything" behavior.
 
 ### Decompiler engines
 

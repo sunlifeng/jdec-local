@@ -18,6 +18,7 @@
     "test:phase2": "tsx scripts/test-phase2.ts",
     "test:method-slice": "tsx scripts/test-method-slice.ts",
     "e2e:mcp": "tsx scripts/e2e-mcp.ts",
+    "e2e:mcp:scope": "tsx scripts/e2e-mcp-scope.ts",
     "e2e:engines": "tsx scripts/e2e-4engines.ts",
     "e2e:phase2": "tsx scripts/e2e-phase2.ts",
     "web": "tsx src/web/main.ts",
