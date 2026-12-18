@@ -30,6 +30,12 @@ function resolveEnginesDir(): string {
 
 export const ENGINES_DIR = resolveEnginesDir();
 
+// Java binary used to spawn decompiler engines.
+// Defaults to "java" (PATH lookup). Override via JDEC_JAVA_BIN to point at a
+// bundled JRE, JAVA_HOME/bin/java, or an absolute path. This makes the engine
+// layer portable (Electron apps, Docker, launcher scripts) without touching PATH.
+const JAVA_BIN = process.env.JDEC_JAVA_BIN || 'java';
+
 const ENGINE_JARS: Record<Engine, string> = {
   vineflower: join(ENGINES_DIR, 'vineflower-1.12.0.jar'),
   cfr: join(ENGINES_DIR, 'cfr-0.152.jar'),
@@ -216,26 +222,26 @@ async function runEngine(engine: Engine, allEntries: { path: string; bytes: Uint
 /** Vineflower: --silent, writes .java to outDir. Input is a directory. */
 function runVineflower(jarPath: string, inputDir: string, outDir: string, mainRelPath: string): Promise<string> {
   const args = [`-Xmx${MAX_HEAP}`, '-jar', jarPath, '--silent', inputDir, outDir];
-  return runProcess('java', args, outDir, mainRelPath);
+  return runProcess(JAVA_BIN, args, outDir, mainRelPath);
 }
 
 /** CFR: --outputdir, writes .java into outDir. Input is a single class file. */
 function runCfr(jarPath: string, classPath: string, outDir: string, mainRelPath: string): Promise<string> {
   const args = [`-Xmx${MAX_HEAP}`, '-jar', jarPath, classPath, '--outputdir', outDir];
-  return runProcess('java', args, outDir, mainRelPath);
+  return runProcess(JAVA_BIN, args, outDir, mainRelPath);
 }
 
 /** Procyon: -o <dir>, writes .java into outDir. Input is a single class file. */
 function runProcyon(jarPath: string, classPath: string, outDir: string, mainRelPath: string): Promise<string> {
   const args = [`-Xmx${MAX_HEAP}`, '-jar', jarPath, '-o', outDir, classPath];
-  return runProcess('java', args, outDir, mainRelPath);
+  return runProcess(JAVA_BIN, args, outDir, mainRelPath);
 }
 
 /** Fernflower: IntelliJ-distributed jar has no Main-Class, so use -cp + main class.
  *  Writes .java into outDir. Input is a directory. -log=error suppresses info/warn logs. */
 function runFernflower(jarPath: string, inputDir: string, outDir: string, mainRelPath: string): Promise<string> {
   const args = [`-Xmx${MAX_HEAP}`, '-cp', jarPath, FERNFLOWER_MAIN, '-log=error', inputDir, outDir];
-  return runProcess('java', args, outDir, mainRelPath);
+  return runProcess(JAVA_BIN, args, outDir, mainRelPath);
 }
 
 /** Spawn java, wait, then read the main class's .java output from outDir. */

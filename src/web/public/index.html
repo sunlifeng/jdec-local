@@ -272,6 +272,7 @@
         …or open by local path:
         <input id="pathInput" type="text" placeholder="C:\path\to.jar  /  /home/me/lib.jar" />
         <button onclick="openByPath()">Open</button>
+        <button id="nativeBrowseBtn" onclick="nativeBrowse()" style="display:none">📂 Browse…</button>
       </div>
     </div>
   </div>
@@ -434,6 +435,27 @@ async function openByPath() {
     onOpened(s);
   } catch (e) { showUploadError(e.message, 3000); }
 }
+
+// Native file dialog — only available when wrapped by the Electron shell
+// (window.jdecNative is injected by the preload script). In plain browser mode
+// this is a no-op and the Browse button stays hidden.
+async function nativeBrowse() {
+  if (!window.jdecNative) return;
+  try {
+    const path = await window.jdecNative.openJarDialog();
+    if (!path) return;
+    document.getElementById('pathInput').value = path;
+    openByPath();
+  } catch (e) { showUploadError(e.message, 3000); }
+}
+
+// Reveal the native Browse button when running inside the Electron shell.
+(function () {
+  if (window.jdecNative) {
+    var btn = document.getElementById('nativeBrowseBtn');
+    if (btn) btn.style.display = '';
+  }
+})();
 
 function uploadDesc(html) { document.getElementById('upload_desc').innerHTML = html; }
 function showUploadError(msg, ms, isHtml=false) {

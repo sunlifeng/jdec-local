@@ -1,0 +1,44 @@
+# electron-builder config — FULL build (bundles a portable OpenJDK JRE).
+# The app is fully self-contained: no system Java required. Larger installer.
+# Run `npm run prepare-jre` first to download the JRE into ./jre/.
+# Falls back to system Java if the bundled JRE is somehow missing at runtime.
+appId: app.jdec.local
+productName: jdec-local
+copyright: Copyright (c) 2026
+
+directories:
+  output: dist-app
+  buildResources: build
+
+files:
+  - "dist-electron/**/*"
+  - "dist/src/**/*"
+  - "package.json"
+  - "node_modules/**/*"
+
+extraResources:
+  - { from: "engines", to: "engines", filter: ["**/*.jar"] }
+  - { from: "src/web/public", to: "public" }
+  - { from: "jre", to: "jre" }   # bundled OpenJDK runtime (prepare-jre.js)
+
+win:
+  target:
+    - { target: nsis, arch: [x64] }
+  # icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: jdec-local
+
+mac:
+  target:
+    - { target: dmg, arch: [x64, arm64] }
+  category: public.app-category.developer-tools
+
+linux:
+  target:
+    - { target: AppImage, arch: [x64] }
+  category: Development

@@ -1,0 +1,53 @@
+# electron-builder config — PORTABLE build (no bundled JRE).
+# The app relies on the user's system Java (JAVA_HOME or PATH). Smaller installer.
+# For a build that ships its own JRE, use electron-builder.full.yml (npm run dist:full).
+appId: app.jdec.local
+productName: jdec-local
+copyright: Copyright (c) 2026
+
+directories:
+  output: dist-app
+  buildResources: build
+
+# Files placed inside the app bundle (asar), next to package.json.
+files:
+  - "dist-electron/**/*"
+  - "dist/src/**/*"
+  - "package.json"
+  # Production runtime deps are auto-pruned (devDependencies stripped).
+  - "node_modules/**/*"
+
+# Files placed in process.resourcesPath (outside asar, accessible at runtime).
+extraResources:
+  - { from: "engines", to: "engines", filter: ["**/*.jar"] }
+  - { from: "src/web/public", to: "public" }
+
+# Don't bundle source maps / tests / scripts into the app.
+extraFiles: []
+
+win:
+  target:
+    - { target: nsis, arch: [x64] }
+    - { target: zip, arch: [x64] }
+  # icon: build/icon.ico   # add later
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: jdec-local
+
+mac:
+  target:
+    - { target: dmg, arch: [x64, arm64] }
+  category: public.app-category.developer-tools
+
+linux:
+  target:
+    - { target: AppImage, arch: [x64] }
+    - { target: deb, arch: [x64] }
+  category: Development
+
+# Exclude dev-only source from the packaged app.
+asarUnpack: []

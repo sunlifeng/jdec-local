@@ -3,12 +3,14 @@
   "version": "0.1.0",
   "description": "Local Java decompiler MCP server — a self-hosted JDec clone. Open local JARs and decompile classes with Vineflower, without uploading anything.",
   "type": "module",
-  "main": "dist/src/index.js",
+  "main": "dist-electron/main.js",
   "bin": {
     "jdec-mcp": "dist/src/index.js"
   },
   "scripts": {
     "build": "tsc",
+    "build:electron": "tsc -p electron/tsconfig.json",
+    "build:all": "npm run build && npm run build:electron",
     "start": "node dist/src/index.js",
     "dev": "tsx src/index.ts",
     "setup": "npm ci && npm run download-engines && npm run build",
@@ -23,7 +25,14 @@
     "e2e:web": "tsx scripts/e2e-web.ts",
     "download-engines": "node scripts/download-engines.js",
     "download-engines:ps1": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/download-engines.ps1",
-    "release": "node scripts/release.js"
+    "release": "node scripts/release.js",
+    "electron": "npm run build:all && electron .",
+    "electron:dev": "npm run build:all && electron .",
+    "prepare-jre": "node scripts/prepare-jre.js",
+    "dist": "npm run build:all && electron-builder --config electron-builder.yml",
+    "dist:full": "npm run prepare-jre && npm run build:all && electron-builder --config electron-builder.full.yml",
+    "dist:win": "npm run build:all && electron-builder --config electron-builder.yml --win",
+    "dist:win:full": "npm run prepare-jre && npm run build:all && electron-builder --config electron-builder.full.yml --win"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -33,6 +42,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   },

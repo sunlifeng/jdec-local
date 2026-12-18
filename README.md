@@ -224,6 +224,59 @@ chmod +x scripts/download-engines.sh
 ./scripts/download-engines.sh
 ```
 
+## Electron desktop app (optional)
+
+The same codebase also ships as a **native desktop app** — no browser, no terminal.
+The Electron main process runs the web server **in-process** (no child process)
+and opens it in a native window with a real application menu, native file dialogs,
+deep links (`jdec://open?file=…`), and an **optional bundled JRE** so end users
+don't need Java installed.
+
+### Run in dev
+
+```powershell
+cd D:\demoapp\jdec
+npm install                 # pulls in electron + electron-builder
+npm run electron            # builds dist/ + dist-electron/ then launches Electron
+```
+
+### Two packaging strategies ("both supported")
+
+| Build | Command | Bundles JRE? | Size | User needs |
+|---|---|---|---|---|
+| **Portable** | `npm run dist` | ❌ | ~180 MB | system Java 17+ |
+| **Full** | `npm run dist:full` | ✅ Temurin 17 | ~230 MB | nothing |
+
+`dist:full` runs `scripts/prepare-jre.js`, which downloads a portable Eclipse
+Temurin JRE into `jre/`. If the download fails (offline/network), it leaves an
+empty `jre/` and the packaged app silently falls back to the system Java at
+runtime — so a "full" build never hard-fails, it just degrades to portable.
+
+### How the Java runtime is resolved at runtime
+
+```
+1. JDEC_JAVA_BIN env var        (explicit override — launchers / Docker)
+2. <resources>/jre/bin/java     (bundled JRE — full builds only)
+3. JAVA_HOME/bin/java           (standard install)
+4. "java" on PATH               (system-wide)
+```
+
+Tools → **Check Java runtime…** probes and reports which one is in use.
+
+### Native menu
+
+- **File** → Open JAR… (native dialog), Close JAR
+- **Tools** → Download source package (.zip), Switch decompiler engine…,
+  Constant pool viewer, String editor, Check Java runtime…
+- **View** → Reload / DevTools / Zoom / Fullscreen
+- **Help** → About, Open project folder
+
+The renderer is the unchanged web UI; native actions call back into the existing
+global functions (`onOpened`, `downloadAllSources`, `closeSession`, …) via
+`webContents.executeJavaScript`. When running inside Electron, an extra
+**📂 Browse…** button appears next to the path-input row and uses the native
+file dialog.
+
 ## Architecture
 
 ```
@@ -237,14 +290,24 @@ jdec/
 │  │                    per-engine result cache, method slicing
 │  ├─ analysis.ts       find_references, external_refs, list_static_initializers,
 │  │                    reachability (call-graph BFS with <clinit> inflation)
+│  ├─ class-edit.ts     byte-level .class editing (constant-pool string patch,
+│  │                    Modified UTF-8, JAR repack + signature removal)
+│  ├─ jar.ts            open JAR/WAR/EAR/.class, magic detection, nested archives,
+│  │                    multi-release JAR, Java version detection
 │  ├─ mcp/
-│  │  └─ server.ts      MCP tool registration (12 tools, stdio transport)
+│  │  └─ server.ts      MCP tool registration (14 tools, stdio transport)
 │  └─ web/
-│     ├─ server.ts      node:http REST API + static file serving
+│     ├─ server.ts      node:http REST API + static serving (+/decompile-zip,
+│     │                 /constant-pool, /edit-string, /search-symbols, …)
 │     ├─ main.ts        web entry point (default port 8787)
 │     └─ public/
-│        └─ index.html  single-page dark UI (no framework, no build step)
-├─ engines/             vineflower-1.12.0.jar, cfr-0.152.jar, procyon-0.6.0.jar,
+│        └─ index.html  single-page UI (no framework, no build step)
+├─ electron/            Electron desktop shell (reuses the web server in-process)
+│  ├─ main.ts           app lifecycle, in-process server, native menu, deep links
+│  ├─ preload.ts        contextBridge: native file dialog + IPC
+│  ├─ menu.ts           File/Tools/View/Help application menu
+│  └─ java-resolver.ts  bundled-JRE / JAVA_HOME / PATH java detection
+├─ engines/             vineflower-1.12.0.jar, cfr-0.152.jar, procyon-decompiler-0.6.0.jar,
 │                       fernflower.jar (all gitignored)
 ├─ test/                Hello/Foo/Bar/Sneaky.java + built hello.jar/app.jar
 ├─ scripts/
@@ -254,11 +317,16 @@ jdec/
 │  ├─ e2e-mcp.ts            basic MCP protocol end-to-end (8 tools)
 │  ├─ e2e-4engines.ts       4-engine MCP protocol end-to-end
 │  ├─ e2e-phase2.ts         phase-2 tools MCP protocol end-to-end (12 tools)
-│  ├─ e2e-web.ts            web HTTP API end-to-end (23 checks)
+│  ├─ e2e-web.ts            web HTTP API end-to-end (30 checks)
+│  ├─ download-engines.js   cross-platform engine downloader (Node fetch)
 │  ├─ download-engines.ps1  PowerShell: fetch all 4 decompiler JARs
-│  └─ download-engines.sh   Bash: same, for Docker / Linux / macOS
+│  ├─ download-engines.sh   Bash: same, for Docker / Linux / macOS
+│  ├─ prepare-jre.js        download portable Temurin JRE for "full" Electron builds
+│  └─ release.js            package source-only / full source zips for distribution
 ├─ Dockerfile              multi-stage: builder (tsc + engine download) → runtime (Node + JRE)
 ├─ docker-compose.yml      one-command `docker compose up --build`
+├─ electron-builder.yml        portable Electron packaging (no bundled JRE)
+├─ electron-builder.full.yml   full Electron packaging (bundles Temurin JRE)
 └─ .dockerignore
 ```
 
@@ -272,6 +340,7 @@ jdec/
 
 - **Phase 2** ✅ — multi-engine + fallback ( Vineflower / CFR / Procyon / Fernflower ); `find_references`, `external_refs`, `list_static_initializers`, `reachability`
 - **Phase 3** ✅ — local Web UI (jdec.app clone): drag-drop open, tree browser, multi-engine decompiled view, bytecode viewer, string search, security scan, reachability tracer
+- **Desktop** ✅ — Electron app: native menu/dialogs/deep-links, in-process server, optional bundled Temurin JRE (portable + full builds), source-package ZIP export
 - **Phase 4** — REST API documentation (OpenAPI) parity with `api.jdec.app/public/v1`; the `src/web/server.ts` already implements the same shape informally
 
 See `../jdec-local-analysis.md` for the full feasibility analysis and design.

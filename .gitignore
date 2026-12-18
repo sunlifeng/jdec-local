@@ -1,4 +1,10 @@
 node_modules/
 dist/
+dist-electron/
+dist-app/
+dist-release/
+jre/
+.jre-tmp/
 engines/*.jar
 *.log
+

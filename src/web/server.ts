@@ -54,6 +54,10 @@ const DEFAULT_PORT = 8787;
 
 // Resolve the public/ dir whether we're running from src (tsx) or dist (compiled).
 function resolvePublicDir(): string {
+  if (process.env.JDEC_PUBLIC_DIR) {
+    const p = process.env.JDEC_PUBLIC_DIR;
+    if (existsSync(join(p, 'index.html'))) return p;
+  }
   const here = dirname(fileURLToPath(import.meta.url));
   const candidates = [
     join(here, 'public'),                                    // src/web/public  (dev)
@@ -839,7 +843,9 @@ export function startWebServer(port = DEFAULT_PORT, host = '127.0.0.1') {
   const server = createWebServer();
   server.listen(port, host, () => {
     const pub = resolvePublicDir();
-    console.error(`[jdec-local] Web UI:  http://${host}:${port}`);
+    const bound = server.address();
+    const realPort = typeof bound === 'object' && bound ? bound.port : port;
+    console.error(`[jdec-local] Web UI:  http://${host}:${realPort}`);
     console.error(`[jdec-local] serving public from: ${pub}`);
     console.error(`[jdec-local] engines dir: ${ENGINES_DIR}`);
     console.error(`[jdec-local] installed engines: ${availableEngines().join(', ') || '(none)'}`);
