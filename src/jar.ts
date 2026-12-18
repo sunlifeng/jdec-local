@@ -165,3 +165,100 @@ export function pathToClassName(path: string): string {
 export function classNameToPath(name: string): string {
   return `${name.replace(/\./g, '/')}.class`;
 }
+
+/**
+ * Classify a JAR's classes into "app code" vs "third-party dependency" buckets,
+ * for source-export operations where you only want the user's own code.
+ *
+ * Two layouts are recognized:
+ *
+ * 1. Spring Boot fat JAR (executable JAR produced by spring-boot-maven-plugin):
+ *      - BOOT-INF/classes/...          -> APP (the user's code)
+ *      - BOOT-INF/lib/{name}.jar/...   -> LIB (bundled dependencies)
+ *      - org/springframework/boot/loader/... -> BOOT_LOADER (Spring's launcher)
+ *    Detection: at least one entry under BOOT-INF/classes/.
+ *
+ * 2. Any other JAR with nested archives (e.g. a plain jar that bundles deps):
+ *      - classes at the root or in non-archive dirs  -> APP
+ *      - classes living INSIDE a nested .jar/.zip    -> LIB
+ *    Detection: the entry path starts with one of jar.nestedJars + "/".
+ *
+ * For a JAR with no nested archives and no BOOT-INF (the common case — e.g. a
+ * single library), everything is APP and nothing is filtered.
+ */
+export type ClassScope = 'app' | 'lib' | 'loader';
+
+export interface ScopeClassification {
+  /** true if a Spring Boot fat-JAR layout was detected. */
+  isSpringBoot: boolean;
+  /** true if there are any nested archives (deps bundled inside). */
+  hasNested: boolean;
+  /** Per-class scope, keyed by entry.path for O(1) lookup. */
+  scopeByPath: Map<string, ClassScope>;
+  /** Counts per scope, for display. */
+  counts: { app: number; lib: number; loader: number };
+}
+
+export function classifyClasses(jar: OpenedJar): ScopeClassification {
+  const nestedJars = jar.nestedJars;
+  const hasNested = nestedJars.length > 0;
+  // Spring Boot detection: BOOT-INF/classes present (and typically BOOT-INF/lib too)
+  const isSpringBoot = jar.classEntries.some((e) => e.path.startsWith('BOOT-INF/classes/'));
+  const scopeByPath = new Map<string, ClassScope>();
+  const counts = { app: 0, lib: 0, loader: 0 };
+
+  // Precompute nested-jar prefixes for fast "is this class inside a dep?" checks.
+  // For Spring Boot, deps live under BOOT-INF/lib/*.jar/...; for plain jars,
+  // deps live under whatever nested path. We match by prefix.
+  const nestedPrefixes = nestedJars.map((nj) => nj + '/');
+
+  for (const e of jar.classEntries) {
+    let scope: ClassScope;
+    if (isSpringBoot) {
+      if (e.path.startsWith('BOOT-INF/classes/')) {
+        scope = 'app';
+      } else if (e.path.startsWith('BOOT-INF/lib/') ||
+                 nestedPrefixes.some((p) => e.path.startsWith(p))) {
+        // BOOT-INF/lib/*.jar/... classes — bundled Spring/3rd-party deps
+        scope = 'lib';
+      } else if (e.path.startsWith('org/springframework/boot/loader/')) {
+        // The repackaged Main-Class launcher (jar launcher). Not user code.
+        scope = 'loader';
+      } else {
+        // Fallback inside a Spring Boot jar: classes not under BOOT-INF and not
+        // in the loader. Treat as app (rare; e.g. shaded classes).
+        scope = 'app';
+      }
+    } else if (hasNested) {
+      // Plain jar with bundled deps: a class is "lib" iff it lives inside a
+      // nested archive. Everything else is app.
+      scope = nestedPrefixes.some((p) => e.path.startsWith(p)) ? 'lib' : 'app';
+    } else {
+      scope = 'app';
+    }
+    scopeByPath.set(e.path, scope);
+    counts[scope]++;
+  }
+
+  return { isSpringBoot, hasNested, scopeByPath, counts };
+}
+
+/**
+ * Filter a list of class entries to the requested scope.
+ * `scope` is one of:
+ *   - 'app'    (default) — only the user's application code
+ *   - 'all'    — everything (matches the old behavior; use for "I want it all")
+ *   - 'loader' — only the Spring Boot launcher (rarely useful; for debugging)
+ */
+export function filterByScope(
+  entries: JarEntry[],
+  classification: ScopeClassification,
+  scope: 'app' | 'all' | 'loader' = 'app',
+): JarEntry[] {
+  if (scope === 'all') return entries;
+  if (scope === 'loader') {
+    return entries.filter((e) => classification.scopeByPath.get(e.path) === 'loader');
+  }
+  // 'app' — exclude lib AND loader
+  return entries.filter((e) => classification.scopeByPath.get(e.path) === 'app');
+}

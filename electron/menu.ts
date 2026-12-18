@@ -71,7 +71,7 @@ export function buildAppMenu(handlers: MenuHandlers): Menu {
       label: 'Tools',
       submenu: [
         {
-          label: 'Download source package (.zip)',
+          label: 'Download app source package (.zip)',
           accelerator: 'CmdOrCtrl+Shift+D',
           click: handlers.onDownloadSources,
         },

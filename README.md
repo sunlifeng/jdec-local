@@ -109,6 +109,7 @@ Then in a browser:
 2. Browse the class tree (filter on the left).
 3. Switch tabs: **Decompiled** (engine dropdown + method slice) · **Bytecode** · **Info** · **References**.
 4. Side-bar global tools: **String Search** (click a hit's class name to jump), **External Refs** (dependency map), **Static Inits** ⚠ (security scan with `subprocess-launch` / `native-load` flags), **Reachability** (call-graph BFS from an entry method).
+5. **Tools → Download app sources (.zip)**: exports every application class as a separate `.java` at its package path, ready for `javac`. For **Spring Boot fat JARs** this automatically skips `BOOT-INF/lib/*.jar` dependencies and the boot loader — only your own code (`BOOT-INF/classes/**`) is decompiled. A second menu item, **Download ALL sources incl. deps**, appears only when bundled dependencies are detected and gives you everything (pass `?scope=all` on `/api/sessions/:id/decompile-zip` for the API equivalent).
 
 Everything runs locally — no upload leaves the machine, no quota.
 
@@ -266,7 +267,7 @@ Tools → **Check Java runtime…** probes and reports which one is in use.
 ### Native menu
 
 - **File** → Open JAR… (native dialog), Close JAR
-- **Tools** → Download source package (.zip), Switch decompiler engine…,
+- **Tools** → Download app source package (.zip) [Spring Boot: deps auto-skipped], Switch decompiler engine…,
   Constant pool viewer, String editor, Check Java runtime…
 - **View** → Reload / DevTools / Zoom / Fullscreen
 - **Help** → About, Open project folder

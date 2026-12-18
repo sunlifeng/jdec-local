@@ -206,7 +206,7 @@ function createWindow() {
       },
       onCloseJar: () => mainWindow?.webContents.executeJavaScript('closeSession && closeSession()'),
       onDownloadSources: () =>
-        mainWindow?.webContents.executeJavaScript('downloadAllSources && downloadAllSources()'),
+        mainWindow?.webContents.executeJavaScript('downloadAllSources && downloadAllSources("app")'),
       onSwitchEngine: () =>
         mainWindow?.webContents.executeJavaScript(
           [

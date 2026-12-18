@@ -299,7 +299,8 @@
             <div class="menu-item" onclick="runGlobal('clinit')">⚠️ Static Initializers <span class="badge" id="clinitBadge">—</span></div>
             <div class="menu-item" onclick="runGlobal('reach')">🕸️ Reachability</div>
             <div class="menu-sep"></div>
-            <div class="menu-item" onclick="downloadAllSources()">⬇️ Download source package (.zip)</div>
+            <div class="menu-item" onclick="downloadAllSources('app')">⬇️ Download app sources (.zip)</div>
+            <div class="menu-item" id="menu-dl-all" onclick="downloadAllSources('all')" style="display:none">⬇️ Download ALL sources incl. deps (.zip)</div>
             <div class="menu-item" onclick="runGlobal('stredit')">✏️ String Editor</div>
             <div class="menu-item" onclick="downloadEditedJar()">📦 Download edited JAR</div>
             <div class="menu-sep"></div>
@@ -470,6 +471,9 @@ function onOpened(s) {
   S.sessionId = s.jar_id; S.filename = s.filename;
   S.currentClass = null; S.mode = 'source'; S.globalView = null;
   S.codeCache.clear(); S.domCache.clear(); clearDownload();
+  // Store scope classification so source-export can show what was skipped.
+  S.sourceScope = s.source_scope || null;
+  refreshScopeMenu();
   document.getElementById('select_file').style.display = 'none';
   const bf = document.getElementById('browse_files');
   bf.classList.add('show');
@@ -1031,19 +1035,28 @@ function clearDownload() {
   a.querySelector('span').textContent = '';
 }
 
-// Decompile every top-level class and trigger a download of the combined source.
-// Shows progress in the code pane; the server streams one big text/plain response.
-async function downloadAllSources() {
+// Decompile top-level classes and trigger a download of the combined source.
+// Shows progress in the code pane; the server streams a ZIP response.
+//
+// ★ scope='app' (default): only the user's application code. For Spring Boot
+//   fat JARs this skips BOOT-INF/lib/*.jar deps + the boot loader; for plain
+//   JARs with bundled nested archives it skips classes inside them.
+//   scope='all': include everything (dependencies too) — shown as a separate
+//   menu item only when the JAR actually has bundled deps worth skipping.
+async function downloadAllSources(scope) {
   if (!S.sessionId) return;
   closeMenu();
+  scope = scope || 'app';
   const info = document.getElementById('code-loading-info');
-  info.textContent = 'Decompiling all classes… this may take a while for large JARs';
+  info.textContent = scope === 'all'
+    ? 'Decompiling ALL classes (including dependencies)… this may take a while'
+    : 'Decompiling application classes…';
   info.classList.add('visible');
   document.getElementById('code').classList.add('loading');
   const startTime = Date.now();
   try {
     // Fetch the ZIP source package: each class → separate .java file at its package path
-    const r = await fetch(`/api/sessions/${enc(S.sessionId)}/decompile-zip?engine=${enc(S.engine)}`);
+    const r = await fetch(`/api/sessions/${enc(S.sessionId)}/decompile-zip?engine=${enc(S.engine)}&scope=${enc(scope)}`);
     if (!r.ok) {
       const s = await r.json().catch(() => ({ error: 'request failed' }));
       throw new Error(s.error || `HTTP ${r.status}`);
@@ -1055,7 +1068,8 @@ async function downloadAllSources() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = (S.filename || 'sources').replace(/\.(jar|war|ear|zip|jmod)$/i, '') + '-sources.zip';
+    const suffix = scope === 'all' ? '-all-sources.zip' : '-sources.zip';
+    a.download = (S.filename || 'sources').replace(/\.(jar|war|ear|zip|jmod)$/i, '') + suffix;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1063,13 +1077,22 @@ async function downloadAllSources() {
     // Show summary
     info.classList.remove('visible');
     document.getElementById('code').classList.remove('loading');
+    const sc = S.sourceScope || {};
+    const scopeNote = scope === 'all'
+      ? (sc.is_spring_boot || sc.has_nested ? '(includes bundled dependencies)' : '(all classes)')
+      : (sc.is_spring_boot
+          ? `Spring Boot app code only — ${sc.lib_classes || 0} lib + ${sc.loader_classes || 0} loader classes skipped`
+          : sc.has_nested
+            ? `${sc.lib_classes || 0} classes in nested dependency archives skipped`
+            : 'all classes (no bundled dependencies detected)');
     showPane(`<div style="padding:32px;text-align:center">
       <h3>✓ Source package downloaded</h3>
       <div style="color:#27ae60;font-size:48px;margin:16px 0">📦</div>
       <div style="font-size:14px;color:#666">
         <b>${a.download}</b><br>
         ${(totalBytes / 1024).toFixed(0)} KB · ${totalTime}ms<br>
-        Each class is a separate .java file at its package path (e.g. com/example/Foo.java)
+        ${scopeNote}<br>
+        <span style="font-size:12px;color:#999">Each class is a separate .java file at its package path</span>
       </div>
     </div>`);
   } catch (e) {
@@ -1077,6 +1100,16 @@ async function downloadAllSources() {
     document.getElementById('code').classList.remove('loading');
     showPane(`<div class="err">${esc(e.message)}</div>`);
   }
+}
+
+// Reveal the "Download ALL sources incl. deps" menu item only when the JAR
+// actually has bundled dependencies worth skipping (Spring Boot or nested archives).
+function refreshScopeMenu() {
+  const sc = S.sourceScope;
+  const item = document.getElementById('menu-dl-all');
+  if (!item) return;
+  const hasDeps = sc && (sc.is_spring_boot || (sc.has_nested && (sc.lib_classes || 0) > 0));
+  item.style.display = hasDeps ? '' : 'none';
 }
 
 // ----- toolbar (jdec has none — we add a very slim one for engine + advanced views) -----
