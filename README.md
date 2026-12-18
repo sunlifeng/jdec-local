@@ -1,0 +1,277 @@
+# jdec-local
+
+A **local, self-hosted** Java decompiler MCP server — the first step of cloning [jdec.app](https://jdec.app) for local use.
+
+Open local JARs and `.class` files, browse classes, search strings, disassemble bytecode, and decompile to Java source — **all on your own machine, nothing uploaded, no quota.**
+
+## Why
+
+[jdec.app](https://jdec.app) is great, but its MCP server is remote (you upload JARs) and capped (100 decompilations/month, 50 MB/JAR). This clone runs entirely locally, so:
+
+- **Privacy** — closed-source / vendor JARs never leave your machine.
+- **No limits** — no quota, no rate limit, no size cap (memory permitting).
+- **Local caches** — read `~/.m2`, `~/.gradle/caches`, `target/` directly by path.
+
+## Status — Phase 1 + 2 + 3 (MCP server + advanced analysis + Web UI)
+
+A complete local jdec.app clone: **MCP server** (12 tools) **+ Web UI** (drag-drop, tree browser, multi-engine decompiler, bytecode viewer, string search, security scan).
+
+| Tool / Endpoint | What it does | MCP | Web |
+|---|---|---|---|
+| `open_jar` / `POST /api/open` | Open local JAR/.class by path | ✅ | ✅ |
+| `POST /api/upload` | Upload JAR bytes (raw POST, no multipart) | n/a | ✅ |
+| `list_classes` / `GET .../classes` | List classes with filter + pagination | ✅ | ✅ |
+| `class_info` / `GET .../class-info` | Members, modifiers, super, interfaces, version | ✅ | ✅ |
+| `search_strings` / `GET .../search-strings` | Cross-JAR string search, tagged | ✅ | ✅ |
+| `get_bytecode` / `GET .../bytecode` | Disassemble JVM instructions | ✅ | ✅ |
+| `decompile` / `GET .../decompile` | Vineflower/CFR/Procyon/Fernflower + fallback + method slice | ✅ | ✅ |
+| `find_references` / `GET .../find-references` | Reverse-lookup ref sites (bytecode + attributes) | ✅ | ✅ |
+| `external_refs` / `GET .../external-refs` | Dependency map (jdk vs thirdparty) | ✅ | ✅ |
+| `list_static_initializers` / `GET .../static-initializers` | **Security scan** of `<clinit>` (Runtime.exec / loadLibrary) | ✅ | ✅ |
+| `reachability` / `GET .../reachability` | Call-graph BFS + dead-code + cycle detection | ✅ | ✅ |
+| `get_usage` / `GET /api/usage` | Engine status + open sessions | ✅ | ✅ |
+| `close_jar` / `DELETE /api/sessions/:id` | Close session + free cache | ✅ | ✅ |
+
+### Decompiler engines
+
+| Engine | Version | License | Source | Notes |
+|---|---|---|---|---|
+| **Vineflower** | 1.12.0 | Apache-2.0 | GitHub release | Default engine; best modern Java output |
+| **CFR** | 0.152 | MIT | GitHub release | Good at tricky control flow; preserves variable names |
+| **Procyon** | 0.6.0 | Apache-2.0 | GitHub release / JitPack | Good for Java 8 generics & enums |
+| **Fernflower** | IntelliJ 243.28141.41 | Apache-2.0 | JetBrains IntelliJ repo | IntelliJ's baseline engine |
+
+When you call `decompile` without specifying `engine`, it defaults to Vineflower. If Vineflower fails on a class, it automatically falls back to CFR → Procyon → Fernflower (mirroring JDec's "Auto" mode). The `attempts` field in the result shows which engines were tried.
+
+## Requirements
+
+- **Node.js 18+** (developed on Node 26)
+- **Java 17+** on `PATH` (for Vineflower; JDK 21 recommended). Check with `java -version`.
+
+## Install
+
+```powershell
+cd D:\demoapp\jdec
+npm install
+npm run download-engines      # downloads vineflower-1.12.0.jar (~1.6 MB)
+```
+
+If the PowerShell script is blocked, download manually:
+```powershell
+Invoke-WebRequest https://github.com/Vineflower/vineflower/releases/download/1.12.0/vineflower-1.12.0.jar `
+  -OutFile engines\vineflower-1.12.0.jar
+```
+
+## Smoke test (no MCP needed)
+
+Compiles `test/Hello.java`, packs a tiny JAR, then exercises every core module directly:
+
+```powershell
+cd D:\demoapp\jdec
+# build the test jar first (PowerShell):
+javac test\Hello.java -d test\out
+cd test\out ; jar cf ..\hello.jar com ; cd ..\..
+npm run smoke
+```
+
+Expected: lists the class, shows method bytecode, prints decompiled Java source from Vineflower.
+
+## Phase 2 analysis test
+
+A richer `app.jar` (Foo + Bar + Sneaky + Hello) exercises the four advanced analysis tools:
+
+```powershell
+cd D:\demoapp\jdec
+javac test\Foo.java test\Bar.java test\Sneaky.java test\Hello.java -d test\out
+cd test\out ; jar cf ..\app.jar com ; cd ..\..
+npm run test:phase2      # direct module calls
+npm run e2e:phase2       # full MCP protocol test
+```
+
+Expected:
+- `find_references` on `Bar.process` → `Foo.main @11 (invokevirtual)`
+- `list_static_initializers` → `Sneaky [subprocess-launch,native-load]` flagged
+- `reachability` from `Foo.main` → 7 methods, includes `Foo.<clinit>` (runs before main), 1 unreachable sibling (`Foo.<init>`)
+
+## Run the Web UI (Phase 3)
+
+```powershell
+cd D:\demoapp\jdec
+npm run web            # dev: tsx, http://127.0.0.1:8787
+# or
+npm run build && node dist/web/main.js   # compiled
+```
+
+Set `JDEC_WEB_PORT` and `JDEC_WEB_HOST` env vars to override defaults (8787 / 127.0.0.1).
+
+Then in a browser:
+1. **Drag-drop** a `.jar` onto the window, **or** type a local path and click *Open by path*.
+2. Browse the class tree (filter on the left).
+3. Switch tabs: **Decompiled** (engine dropdown + method slice) · **Bytecode** · **Info** · **References**.
+4. Side-bar global tools: **String Search** (click a hit's class name to jump), **External Refs** (dependency map), **Static Inits** ⚠ (security scan with `subprocess-launch` / `native-load` flags), **Reachability** (call-graph BFS from an entry method).
+
+Everything runs locally — no upload leaves the machine, no quota.
+
+## Connect to Claude Code / Cursor / Codex
+
+Add this server via **stdio** (simplest, runs locally):
+
+```bash
+# Claude Code CLI:
+claude mcp add jdec -- "node" "D:\demoapp\jdec\dist\index.js"
+```
+
+Or in Cursor / Codex MCP config (`~/.cursor/mcp.json` or similar):
+
+```json
+{
+  "mcpServers": {
+    "jdec": {
+      "command": "node",
+      "args": ["D:\\demoapp\\jdec\\dist\\index.js"]
+    }
+  }
+}
+```
+
+Then in your agent:
+
+> "Open `C:\Users\me\.m2\repository\...\acme-2.4.jar`, find the class that throws `IllegalStateException('invalid signature')`, and decompile the method that throws it."
+
+The agent will call `open_jar` → `search_strings` → `decompile` — locally, for free.
+
+## Run from source (no build)
+
+```powershell
+npx tsx src\index.ts    # stdio MCP server, TypeScript directly
+```
+
+## Build
+
+```powershell
+npm run build           # tsc -> dist/
+node dist\index.js      # the published entry point
+```
+
+## Docker
+
+A self-contained image with Node.js + Java JRE + all 4 decompiler engines, built in a single command. No local Java or Node installation needed.
+
+### Build the image
+
+```powershell
+cd D:\demoapp\jdec
+docker build -t jdec-local .
+```
+
+The multi-stage Dockerfile:
+1. **Builder stage** — `npm ci`, `tsc`, downloads all 4 engine JARs (`scripts/download-engines.sh`), prunes devDependencies
+2. **Runtime stage** — `node:20-slim` + `default-jre-headless` (OpenJDK 17), copies only `dist/`, `public/`, `engines/`, production `node_modules/`
+
+Final image is ~350 MB. The builder caches well — rebuilds after source changes take seconds.
+
+### Run the Web UI
+
+```powershell
+# Interactive — visit http://localhost:8787
+docker run -p 8787:8787 jdec-local
+
+# Or with docker compose:
+docker compose up --build
+```
+
+Environment variables (override with `-e`):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `JDEC_WEB_HOST` | `0.0.0.0` | Bind address (set to `0.0.0.0` so it's reachable outside the container) |
+| `JDEC_WEB_PORT` | `8787` | HTTP port |
+| `JDEC_ENGINES_DIR` | `/app/engines` | Path to decompiler JARs (already set in the image) |
+
+### Run the MCP server (for Claude Code / Cursor)
+
+The MCP server uses stdio, not HTTP. Run it with an overridden command:
+
+```powershell
+# Interactive MCP over stdio:
+docker run -i --rm jdec-local node dist/src/index.js
+
+# Register with Claude Code:
+claude mcp add jdec -- "docker" "run" "-i" "--rm" "jdec-local" "node" "dist/src/index.js"
+```
+
+### Verify
+
+```powershell
+# Check the health endpoint:
+docker run -d -p 8787:8787 --name jdec-test jdec-local
+curl http://localhost:8787/api/health
+# → {"ok":true}
+
+# Check installed engines:
+curl http://localhost:8787/api/usage
+# → vineflower, cfr, procyon, fernflower
+
+docker rm -f jdec-test
+```
+
+### Engine download on Linux / macOS
+
+The `scripts/download-engines.sh` script is the bash version of `download-engines.ps1`. It works standalone on any Unix system:
+
+```bash
+chmod +x scripts/download-engines.sh
+./scripts/download-engines.sh
+```
+
+## Architecture
+
+```
+jdec/
+├─ src/
+│  ├─ jar.ts            open JAR/ZIP (fflate), expand nested archives, DoS budgets
+│  ├─ classfile.ts      wrap java-class-tools: parse, members, bytecode, strings,
+│  │                    + reference extraction (CP-indexed opcodes, attribute refs)
+│  ├─ sessions.ts       in-memory JAR sessions, lazy class cache
+│  ├─ decompile.ts      spawn Vineflower/CFR/Procyon/Fernflower, fallback chain,
+│  │                    per-engine result cache, method slicing
+│  ├─ analysis.ts       find_references, external_refs, list_static_initializers,
+│  │                    reachability (call-graph BFS with <clinit> inflation)
+│  ├─ mcp/
+│  │  └─ server.ts      MCP tool registration (12 tools, stdio transport)
+│  └─ web/
+│     ├─ server.ts      node:http REST API + static file serving
+│     ├─ main.ts        web entry point (default port 8787)
+│     └─ public/
+│        └─ index.html  single-page dark UI (no framework, no build step)
+├─ engines/             vineflower-1.12.0.jar, cfr-0.152.jar, procyon-0.6.0.jar,
+│                       fernflower.jar (all gitignored)
+├─ test/                Hello/Foo/Bar/Sneaky.java + built hello.jar/app.jar
+├─ scripts/
+│  ├─ smoke.ts              core-module smoke test
+│  ├─ test-phase2.ts        phase-2 module test (find_references etc.)
+│  ├─ test-method-slice.ts  per-engine + method-slice test
+│  ├─ e2e-mcp.ts            basic MCP protocol end-to-end (8 tools)
+│  ├─ e2e-4engines.ts       4-engine MCP protocol end-to-end
+│  ├─ e2e-phase2.ts         phase-2 tools MCP protocol end-to-end (12 tools)
+│  ├─ e2e-web.ts            web HTTP API end-to-end (23 checks)
+│  ├─ download-engines.ps1  PowerShell: fetch all 4 decompiler JARs
+│  └─ download-engines.sh   Bash: same, for Docker / Linux / macOS
+├─ Dockerfile              multi-stage: builder (tsc + engine download) → runtime (Node + JRE)
+├─ docker-compose.yml      one-command `docker compose up --build`
+└─ .dockerignore
+```
+
+**Layering** mirrors the analysis in `../java-class-tools-analysis.md`:
+- `java-class-tools` (MIT) — .class structure parse + instruction disassembly (same lib JDec uses)
+- `fflate` — JAR/ZIP decompression
+- `Vineflower` (Apache-2.0) — the actual decompilation (one of JDec's 4 engines; CFR/Procyon/Fernflower to follow in Phase 2)
+- `@modelcontextprotocol/sdk` — MCP stdio server
+
+## Roadmap
+
+- **Phase 2** ✅ — multi-engine + fallback ( Vineflower / CFR / Procyon / Fernflower ); `find_references`, `external_refs`, `list_static_initializers`, `reachability`
+- **Phase 3** ✅ — local Web UI (jdec.app clone): drag-drop open, tree browser, multi-engine decompiled view, bytecode viewer, string search, security scan, reachability tracer
+- **Phase 4** — REST API documentation (OpenAPI) parity with `api.jdec.app/public/v1`; the `src/web/server.ts` already implements the same shape informally
+
+See `../jdec-local-analysis.md` for the full feasibility analysis and design.

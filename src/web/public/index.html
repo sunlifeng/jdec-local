@@ -1,0 +1,1399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JDec - Java Decompiler Local</title>
+<meta name="description" content="Self-hosted Java decompiler. Open .jar and .class files in your browser and read the decompiled source." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%3E%3Ctext%20y%3D%2214%22%20font-size%3D%2214%22%3E☕%3C%2Ftext%3E%3C%2Fsvg%3E" />
+<!-- Prism core + languages (same set jdec.app bundles: core, autoloader, clike, java, json, yaml, properties, markup, line-numbers) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-clike.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-java.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/line-numbers/prism-line-numbers.min.js" defer></script>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism.min.css" rel="stylesheet" />
+<link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/line-numbers/prism-line-numbers.min.css" rel="stylesheet" />
+<style>
+  /* Faithful clone of jdec.app — extracted from their app.ae05fb60.css.
+     Light theme, #34495e nav (32px), cloud upload, 25/75 split, inspire-tree. */
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0 !important;
+    width: 100%; height: 100%;
+    overflow: hidden;
+    line-height: 1.5;
+    font-family: Roboto, -apple-system, "Segoe UI", Arial, sans-serif !important;
+    font-weight: 400;
+    color: rgba(0,0,0,.87);
+    font-size: 15px;
+    background: #fff;
+  }
+  @media only screen and (max-width: 992px) { html, body { overflow: visible; } }
+  a { color: #066797; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  a:hover { text-decoration: underline; }
+  h5 { font-size: 1.64rem; margin: .82rem 0 .656rem; font-weight: 400; line-height: 1.1; }
+  h6 { font-size: 1rem; margin: .5rem 0 .4rem; font-weight: 400; }
+  kbd {
+    background-color: #eee; border-radius: 3px; border: 1px solid #b4b4b4;
+    box-shadow: 0 1px 1px rgba(0,0,0,.2), inset 0 2px 0 0 hsla(0,0%,100%,.7);
+    color: #333; display: inline-block; font-size: .85em; font-weight: 700;
+    line-height: 1; padding: 1px 4px; white-space: nowrap;
+  }
+  .center { text-align: center; }
+  .no-select { -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
+  .row { margin-left: auto; margin-right: auto; margin-bottom: 20px; }
+  .row:after { content: ""; display: table; clear: both; }
+  .row .col { float: left; box-sizing: border-box; padding: 0 .75rem; min-height: 1px; }
+  .row .col.s12 { width: 100%; margin-left: auto; left: auto; right: auto; }
+  .row .col.l3 { width: 25%; margin-left: auto; left: auto; right: auto; }
+  .row .col.l9 { width: 75%; margin-left: auto; left: auto; right: auto; }
+
+  /* Nav — exact jdec: #34495e, 32px tall, JDec brand + download icon right */
+  nav {
+    width: 100%; height: 32px; line-height: 32px;
+    background-color: #34495e; color: #fff;
+    box-shadow: 0 2px 2px 0 rgba(0,0,0,.14), 0 1px 5px 0 rgba(0,0,0,.12), 0 3px 1px -2px rgba(0,0,0,.2);
+  }
+  nav .nav-wrapper { position: relative; height: 100%; }
+  nav .brand-logo { color: #fff; display: inline-block; padding: 0 8px; font-size: 1.25em; cursor: pointer; }
+  nav .brand-logo:hover { background-color: rgba(0,0,0,.1); text-decoration: none; outline: none; }
+  .nav-right-container { float: right !important; }
+  #opened-file { color: #fff; height: 100%; padding: 0 8px; cursor: pointer; display: none; }
+  #opened-file:hover, #opened-file:focus { background-color: rgba(0,0,0,.1); outline: none; }
+  #opened-file > svg { margin-right: 3px; vertical-align: middle; width: 15.5px; height: 15.5px; }
+  #opened-file > span { vertical-align: middle; }
+  nav .nav-item { color: #fff; height: 100%; padding: 0 10px; cursor: pointer; display: inline-flex; align-items: center; font-size: .9em; }
+  nav .nav-item:hover { background-color: rgba(0,0,0,.1); text-decoration: none; }
+
+  /* Tools dropdown */
+  .menu { position: relative; }
+  .menu-panel {
+    position: absolute; right: 0; top: 100%;
+    background: #fff; color: rgba(0,0,0,.87);
+    box-shadow: 0 4px 12px rgba(0,0,0,.2);
+    border-radius: 4px; min-width: 240px; z-index: 100;
+    padding: 6px 0; display: none;
+    font-size: 13px;
+  }
+  .menu.open .menu-panel { display: block; }
+  .menu-item { padding: 8px 16px; cursor: pointer; display: flex; align-items: center; gap: 8px; color: rgba(0,0,0,.87); }
+  .menu-item:hover { background: rgba(0,0,0,.06); }
+  .menu-item.danger { color: #c0392b; }
+  .menu-item .badge { margin-left: auto; background: #95a5a6; color: #fff; border-radius: 8px; padding: 1px 7px; font-size: 10px; font-weight: 700; }
+  .menu-item .badge.danger { background: #e74c3c; }
+  .menu-sep { border-top: 1px solid #eee; margin: 4px 0; }
+
+  /* Upload screen (#select_file) — #ecf0f1 box, 400px tall, centered cloud.
+     Unlike jdec.app (top-aligned, margin-top:30px), we vertically center the
+     whole upload screen in the viewport for a cleaner landing experience. */
+  #select_file { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+  .row.header { margin-bottom: 15px; }
+  .row.footer { margin-top: 20px; }
+  .row.footer h6 { color: rgba(0,0,0,.55); font-size: 12px; }
+  #upload_box {
+    background: #ecf0f1; height: 400px; cursor: pointer;
+    border: solid rgba(0,0,0,.03); border-radius: 4px;
+    transition: border-color .2s ease-out;
+    text-align: center;
+  }
+  #upload_box:hover:not(.drag-over), #upload_box.drag-over { border-color: rgba(0,0,0,.15); }
+  #upload_box:focus { outline: none; border-color: rgba(0,0,0,.15); }
+  #upload_box.loading img { animation: loading-fade 1s infinite; }
+  @keyframes loading-fade { 0%,100% { opacity: 1; } 50% { opacity: .73; } }
+  #upload_box * { pointer-events: none; }
+  #upload_desc { padding-top: 90px; font-size: 20px; color: rgba(0,0,0,.7); margin: 0; }
+  #upload_desc b { color: rgba(0,0,0,.9); }
+  .upload_icon { padding-top: 25px; width: 128px; opacity: .8; }
+
+  /* path-open row (local-mode addition; jdec.app doesn't have this) */
+  .path-row { text-align: center; margin-top: 14px; font-size: 13px; color: rgba(0,0,0,.6); }
+  .path-row input { font: inherit; padding: 4px 8px; border: 1px solid rgba(0,0,0,.15); border-radius: 4px; width: 360px; color: rgba(0,0,0,.87); background: #fff; }
+  .path-row button { font: inherit; padding: 4px 14px; cursor: pointer; background: #34495e; color: #fff; border: none; border-radius: 4px; }
+  .path-row button:hover { background: #2c3e50; }
+
+  /* Browse screen */
+  #browse_files { display: none; flex-wrap: wrap; height: 100vh; overflow: hidden; }
+  #browse_files.show { display: flex; }
+  #browse_files > nav { flex: 0 0 100%; }
+  #browse_files > .col { padding-left: 0 !important; float: none !important; }
+  #browse_files > .col.l3 { flex: 0 0 25%; max-width: 25%; }
+  #browse_files > .col.l9 { flex: 0 0 75%; max-width: 75%; }
+  .tree-container { padding: 0 !important; overflow: hidden; }
+  .code-container { padding: 0 !important; position: relative; overflow: hidden; }
+
+  /* JDec has NO toolbar — just nav + tree + code. We add a very slim one only for
+     engine switching (the one feature JDec doesn't expose UI for — they hardcode fernflower). */
+  .code-toolbar {
+    height: 28px; line-height: 28px;
+    background: #f5f5f5; border-bottom: 1px solid rgba(0,0,0,.1);
+    padding: 0 8px; display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: rgba(0,0,0,.65);
+  }
+  .code-toolbar .spacer { flex: 1; }
+  .code-toolbar select, .code-toolbar input {
+    font: inherit; font-size: 12px; padding: 2px 6px;
+    border: 1px solid rgba(0,0,0,.15); border-radius: 3px; background: #fff; color: rgba(0,0,0,.87);
+  }
+  .code-toolbar input { width: 130px; }
+  .code-toolbar label { color: rgba(0,0,0,.5); font-size: 11px; }
+  .code-toolbar .meta { color: rgba(0,0,0,.45); font-size: 11px; }
+  .code-toolbar .vtab { padding: 0 12px; cursor: pointer; color: rgba(0,0,0,.55); border-bottom: 2px solid transparent; height: 28px; line-height: 28px; }
+  .code-toolbar .vtab:hover { color: rgba(0,0,0,.9); }
+  .code-toolbar .vtab.active { color: #066797; border-bottom-color: #066797; }
+  .code-toolbar .warn-flag { background: #e74c3c; color: #fff; border-radius: 8px; padding: 1px 8px; font-size: 10px; font-weight: 700; cursor: pointer; }
+
+  /* Tree — exact inspire-tree CSS from jdec.app */
+  .tree-search {
+    margin: 6px 8px; font-size: 12px; padding: 4px 8px;
+    border: 1px solid rgba(0,0,0,.15); border-radius: 4px;
+    width: calc(100% - 16px); background: #fff;
+  }
+  #tree { margin-top: 1px; overflow: auto; height: calc(100vh - 96px); max-height: calc(100vh - 96px); scrollbar-width: thin; }
+  #tree::-webkit-scrollbar { width: 8px; height: 8px; }
+  #tree::-webkit-scrollbar-track { background-color: rgba(0,0,0,.08); }
+  #tree::-webkit-scrollbar-thumb { background-color: rgba(0,0,0,.25); outline: 1px solid rgba(0,0,0,.25); }
+  .inspire-tree { -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
+  .inspire-tree, .inspire-tree * { box-sizing: border-box; }
+  .inspire-tree ol { list-style: none; margin: 0; padding: 0; }
+  .inspire-tree ol ol { padding-left: 17px; }
+  .inspire-tree .collapsed > ol { display: none; }
+  .inspire-tree li > .title-wrap { min-height: 25px; position: relative; z-index: 2; }
+  .inspire-tree .title {
+    text-decoration: none !important; cursor: default; display: block;
+    height: 24px; line-height: 24px; overflow: hidden;
+    padding-left: 25px; position: relative;
+    text-overflow: ellipsis; white-space: nowrap; z-index: 1;
+    color: initial; font-size: 13px;
+  }
+  .inspire-tree .title:hover { background-color: rgba(0,0,0,.08); }
+  .inspire-tree .title.active { background-color: rgba(0,0,0,.1); color: #066797; }
+  .inspire-tree .title.return-focus { animation: return-focus .5s; }
+  @keyframes return-focus { 0%,100% { background-color: rgba(0,0,0,.08); } 50% { background-color: rgba(0,0,0,.18); } }
+  .inspire-tree .icon {
+    background-position: 0 0; background-repeat: no-repeat;
+    display: inline-block; height: 14px; width: 14px;
+    position: absolute; left: 6px; top: 5px;
+    pointer-events: none;
+  }
+  .inspire-tree .icon-file-empty {
+    background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20version%3D%221.1%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22100%25%22%20height%3D%22100%25%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%23A5A5A5%22%20d%3D%22M28.681%207.159c-0.694-0.947-1.662-2.053-2.724-3.116s-2.169-2.030-3.116-2.724c-1.612-1.182-2.393-1.319-2.841-1.319h-15.5c-1.378%200-2.5%201.121-2.5%202.5v27c0%201.378%201.122%202.5%202.5%202.5h23c1.378%200%202.5-1.122%202.5-2.5v-19.5c0-0.448-0.137-1.23-1.319-2.841zM24.543%205.457c0.959%200.959%201.712%201.825%202.268%202.543h-4.811v-4.811c0.718%200.556%201.584%201.309%202.543%202.268zM28%2029.5c0%200.271-0.229%200.5-0.5%200.5h-23c-0.271%200-0.5-0.229-0.5-0.5v-27c0-0.271%200.229-0.5%200.5-0.5%200%200%2015.499-0%2015.5%200v7c0%200.552%200.448%201%201%201h7v19.5z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E");
+  }
+  .inspire-tree .icon-folder {
+    background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20version%3D%221.1%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22100%25%22%20height%3D%22100%25%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%236A6A6A%22%20d%3D%22M14%204l4%204h14v22h-32v-26z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E");
+  }
+  .inspire-tree .icon-folder-open {
+    background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20version%3D%221.1%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22100%25%22%20height%3D%22100%25%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cpath%20fill%3D%22%236A6A6A%22%20d%3D%22M26%2030l6-16h-26l-6%2016zM4%2012l-4%2018v-26h9l4%204h13v4z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E");
+  }
+
+  /* Code pane — exact jdec */
+  #code-loading-info {
+    position: absolute; font-size: 1.5em; z-index: 999;
+    right: calc(50% - 60px); top: calc(50% - 30px);
+    visibility: hidden; opacity: 0;
+    transition: opacity .1s, visibility .1s;
+    color: rgba(0,0,0,.6);
+  }
+  #code-loading-info.visible { opacity: 1; visibility: visible; transition: opacity .4s, visibility .4s; }
+  #code {
+    transition: filter .03s linear; filter: blur(0);
+    margin-top: 1px; margin-bottom: 0; padding: 0 0 0 2px;
+    height: calc(100vh - 60px); max-height: calc(100vh - 60px);
+    font-size: .85em;
+    border: 1px solid rgba(0,0,0,.2);
+    box-sizing: border-box; margin-right: -2px;
+    overflow: auto;
+    background: #fff;
+  }
+  #code.loading { filter: blur(2px); transition: filter .5s linear; }
+  #code.root { padding-left: 5px; }
+  #code:focus { outline: none; }
+  #code::-webkit-scrollbar { width: 12px; height: 10px; }
+  #code::-webkit-scrollbar-track { background-color: rgba(0,0,0,.08); }
+  #code::-webkit-scrollbar-thumb { background-color: rgba(0,0,0,.25); outline: 1px solid rgba(0,0,0,.25); }
+  @keyframes higlight-fade { 0% { background: #ff0; } 100% { background: transparent; } }
+  .str-highlight { animation: higlight-fade 2s; }
+  /* Accessibility: only show focus rings when navigating by keyboard (jdec's using-mouse) */
+  body:not(.using-mouse) a:focus { text-decoration: underline rgba(0,0,0,.5); }
+  body:not(.using-mouse) .inspire-tree .title:focus { background-color: rgba(0,0,0,.08); outline: none; }
+  body:not(.using-mouse) #code:focus { border-color: rgba(0,0,0,.3); animation: code-focus .6s; }
+  @keyframes code-focus { 0%,100% { border-color: rgba(0,0,0,.2); } 50% { border-color: rgba(0,0,0,.5); } }
+  /* Large file optimization: smaller line numbers for >999 line files (jdec's line-numbers-lt-lg) */
+  .line-numbers-lt-lg .line-numbers-rows { font-size: .7em; }
+
+  /* Pane for non-source views (info/bytecode/find-usages/global tools) */
+  .pane { padding: 12px 16px; height: calc(100vh - 60px); overflow: auto; background: #fff; }
+  .pane h3 { margin: 0 0 8px; font-size: 16px; font-weight: 500; color: #2c3e50; }
+  .pane h4 { margin: 12px 0 6px; font-size: 13px; font-weight: 500; color: #2c3e50; text-transform: uppercase; letter-spacing: .5px; }
+  .pane table { border-collapse: collapse; width: 100%; font-size: 13px; background: #fff; }
+  .pane th, .pane td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #eee; }
+  .pane th { color: rgba(0,0,0,.55); font-weight: 500; font-size: 11px; text-transform: uppercase; }
+  .pane tr:hover td { background: #f5f5f5; }
+  .pane .mono, .mono { font-family: Consolas, Monaco, 'Andale Mono', monospace; font-size: 12px; }
+  .pane .sub { color: rgba(0,0,0,.6); margin-bottom: 10px; font-size: 13px; }
+  .pane .member { padding: 3px 0; font-family: Consolas, Monaco, monospace; font-size: 12px; }
+  .pane .member .mod { color: #07a; }
+  .pane .member .nm { color: #dd4a68; }
+  .member-row { cursor: pointer; }
+  .member-row:hover td { background: #ecf0f1 !important; }
+  .ref-hit { background: #f9f9f9; border-left: 3px solid #066797; padding: 6px 10px; margin: 4px 0; border-radius: 0 4px 4px 0; font-size: 13px; }
+  .ref-hit .who { color: #066797; font-family: Consolas, Monaco, monospace; }
+  .ref-hit .what { color: rgba(0,0,0,.55); }
+  .danger-tag { background: #e74c3c; color: #fff; padding: 1px 6px; border-radius: 8px; font-size: 10px; font-weight: 700; }
+  .mini-btn { background: #066797; color: #fff; border: none; padding: 2px 8px; border-radius: 3px; font-size: 11px; cursor: pointer; margin-left: 6px; }
+  .mini-btn:hover { background: #03435c; }
+  .cpool tr:hover td { background: #ecf0f1; }
+  .cpool .cp-str { font-weight: 600; }
+  details summary { cursor: pointer; padding: 6px 0; color: #066797; font-size: 13px; }
+  details.danger > summary { color: #c0392b; font-weight: 500; }
+  details ul { margin: 4px 0 8px; padding-left: 20px; }
+  details li { font-size: 12px; padding: 2px 0; font-family: Consolas, Monaco, monospace; }
+  .empty { color: rgba(0,0,0,.4); padding: 48px; text-align: center; font-size: 14px; }
+  .err { color: #c0392b; padding: 14px; background: #fdecea; border-radius: 4px; border: 1px solid #f5b7b1; font-size: 13px; }
+  .url-link { color: #066797; word-break: break-all; }
+</style>
+</head>
+<body>
+
+<!-- ============ UPLOAD SCREEN (#select_file) ============ -->
+<div id="select_file">
+  <div class="row center header">
+    <h5>Online Java Decompiler <span style="color:rgba(0,0,0,.4);font-size:13px;font-weight:400">(local edition)</span></h5>
+  </div>
+  <div class="row center">
+    <div class="col s12" style="max-width:760px;margin:0 auto">
+      <div id="upload_box" class="no-select" tabindex="0">
+        <p id="upload_desc">Click to select a file, or drag and drop it here (<b>.jar</b>, <b>.class</b>, or any text file)</p>
+        <img class="upload_icon no-select" src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2334495e%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%2010h-1.26A8%208%200%201%209%2020H7%22%2F%3E%3Cpath%20d%3D%22M20%204.08774C21.472%205.20457%2023%207.04546%2023%2010c0%203-2%205-5%205h-3%22%2F%3E%3Cpath%20d%3D%22M6%2018h4%22%2F%3E%3Cpath%20d%3D%22M12%2016v-6%22%2F%3E%3Cpath%20d%3D%22m8%2014%204-4%204%204%22%2F%3E%3C%2Fsvg%3E" alt="Upload icon">
+      </div>
+      <input type="file" id="file-input" accept=".jar,.war,.ear,.jmod,.zip,.class,.txt,.xml,.json,.properties,.yaml,.yml,.md,.sql,.csv,.html,.css,.js,.ts,.java,.kt,.MF" multiple name="file" style="display:none">
+      <div class="path-row">
+        …or open by local path:
+        <input id="pathInput" type="text" placeholder="C:\path\to.jar  /  /home/me/lib.jar" />
+        <button onclick="openByPath()">Open</button>
+      </div>
+    </div>
+  </div>
+  <div class="row center footer">
+    <h6>Self-hosted jdec.app clone · Vineflower / CFR / Procyon / Fernflower · runs entirely on your machine</h6>
+  </div>
+</div>
+
+<!-- ============ BROWSE SCREEN (#browse_files) ============ -->
+<div id="browse_files" class="row">
+  <nav>
+    <div class="nav-wrapper">
+      <a class="brand-logo no-select" onclick="goHome()">JDec</a>
+      <div class="nav-right-container">
+        <a id="opened-file" title="">
+          <svg fill="#fff" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 433.5 433.5"><path d="M395.25 153h-102V0h-153v153h-102l178.5 178.5L395.25 153zm-357 229.5v51h357v-51h-357z"/></svg>
+          <span></span>
+        </a>
+        <div class="nav-item menu" id="toolsMenu">
+          <span onclick="toggleMenu('toolsMenu')">Tools ▾</span>
+          <div class="menu-panel">
+            <div class="menu-item" onclick="runGlobal('strings')">🔍 String Search</div>
+            <div class="menu-item" onclick="runGlobal('extrefs')">📦 External References</div>
+            <div class="menu-item" onclick="runGlobal('clinit')">⚠️ Static Initializers <span class="badge" id="clinitBadge">—</span></div>
+            <div class="menu-item" onclick="runGlobal('reach')">🕸️ Reachability</div>
+            <div class="menu-sep"></div>
+            <div class="menu-item" onclick="downloadAllSources()">⬇️ Download source package (.zip)</div>
+            <div class="menu-item" onclick="runGlobal('stredit')">✏️ String Editor</div>
+            <div class="menu-item" onclick="downloadEditedJar()">📦 Download edited JAR</div>
+            <div class="menu-sep"></div>
+            <div class="menu-item" onclick="closeSession()">✕ Close JAR</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="col l3 tree-container">
+    <div style="padding: 4px 8px; font-size: 11px; color: rgba(0,0,0,.5); border-bottom: 1px solid rgba(0,0,0,.08); background: #f9f9f9">
+      <span id="treeCount">—</span> classes
+    </div>
+    <input class="tree-search" id="treeFilter" placeholder="filter classes…" oninput="renderTree()" />
+    <div id="tree"></div>
+  </div>
+
+  <div class="col l9 code-container">
+    <div class="code-toolbar" id="toolbar"></div>
+    <div id="code-loading-info">Decompiling...</div>
+    <pre id="code" tabindex="0" class="root"></pre>
+    <div class="pane" id="pane" style="display:none"></div>
+  </div>
+</div>
+
+<script>
+// Faithful port of jdec.app's app.js behavior, adapted to the local REST API.
+// Key adaptations vs. upstream:
+//   - JSZip (client-side) replaced by /api/upload (server-side fflate) — JARs
+//     never need to round-trip to a remote decompiler.
+//   - "Decompile" calls /api/sessions/:id/decompile instead of api.jdec.app/v2.
+//   - Engine is selectable (vineflower/cfr/procyon/fernflower) — JDec hardcodes
+//     "fernflower" server-side; locally we expose all four.
+//   - bytecode / find-usages / static-initializers / reachability surfaces are
+//     the Phase-2 MCP tools, exposed here as nav-menu items.
+//   - Prism + Java grammar loaded from cdnjs (same Prism version range jdec uses).
+
+const STRINGS = {
+  upload_desc: 'Click to select a file, or drag and drop it here (<b>.jar</b>, <b>.war</b>, <b>.ear</b>, <b>.jmod</b>, <b>.zip</b>, <b>.class</b>, or any text file)',
+  loading: 'Loading file...',
+  invalid_file_format: 'Invalid file format! Accepted file formats are <b>.jar</b> or <b>.class</b>.',
+  loading_from: 'Loading file from: ',
+  downloading_file: 'Download file...',
+  invalid_jar: 'Invalid or corrupted JAR file!',
+  decompiling: 'Decompiling...',
+  open_jar_new_tab: 'Open "$name" in a new tab',
+  root_desc: 'Select a file on the left side to decompile.\n\nTips:\n  - Use the keyboard to navigate the file tree (press <kbd>Tab</kbd> or <b>click</b> the first file to focus it).\n    - <kbd>Tab</kbd> / <kbd title="Arrow Down">↓</kbd> selects the next file.\n    - <kbd>Shift</kbd> + <kbd>Tab</kbd> / <kbd title="Arrow Up">↑</kbd> selects the previous file.\n    - <kbd>Enter</kbd> / <kbd title="Arrow Left">←</kbd> / <kbd title="Arrow Right">→</kbd> opens the file or expands/collapses the folder.\n  - Hold <kbd>Ctrl</kbd> while opening a folder to expand all sub-folders.\n  - Hold <kbd>Shift</kbd> while opening a folder to expand only sub-folders that have a single sub-folder.\n\nDecompiled by Vineflower / CFR / Procyon / Fernflower, running on your machine.'
+};
+
+const S = {
+  sessionId: null, filename: null, classes: [], currentClass: null,
+  mode: 'source', engine: 'vineflower', methodSlice: '', globalView: null,
+  codeCache: new Map(),  // fullPath -> {code, lang} (raw source text, for download)
+  domCache: new Map(),   // fullPath -> {node: cloned <code> DOM, lang} (Prism-highlighted, for instant re-display)
+  downloadBlobUrl: null, // URL for the .java download button
+  entryMap: new Map(),   // internal path "com/example/Foo.class" -> {path, kind, class_name, size}
+  currentPath: null,     // internal path of the currently selected entry
+};
+
+document.getElementById('upload_desc').innerHTML = STRINGS.upload_desc;
+document.getElementById('code-loading-info').innerText = STRINGS.decompiling;
+showRootDesc();
+
+// ★ ?file= deep-link (v2 parity): when the page loads with ?file=ClassName,
+// we store the target here and auto-open it once a JAR is loaded.
+let pendingDeepLink = null;
+{
+  const f = new URLSearchParams(window.location.search).get('file');
+  if (f) pendingDeepLink = f;
+}
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+const enc = encodeURIComponent;
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const txt = await r.text();
+  let body; try { body = txt ? JSON.parse(txt) : null; } catch { body = txt; }
+  if (!r.ok) throw new Error((body && body.error) || r.statusText || 'request failed');
+  return body;
+}
+
+// ----- upload / open (mirrors JDec's Z() + K() + V()) -----
+const fileInput = document.getElementById('file-input');
+const uploadBox = document.getElementById('upload_box');
+const selectFileScreen = document.getElementById('select_file');
+function clickUpload() { if (uploadBox.getAttribute('x-selected') !== 'true') fileInput.click(); }
+uploadBox.addEventListener('keydown', e => { if (e.key === 'Enter') clickUpload(); });
+uploadBox.addEventListener('click', clickUpload);
+uploadBox.addEventListener('drop', e => { onFiles(e.dataTransfer.files); e.preventDefault(); e.stopPropagation(); });
+uploadBox.addEventListener('dragenter', e => { uploadBox.classList.add('drag-over'); e.preventDefault(); });
+uploadBox.addEventListener('dragleave', e => { /* only remove when leaving the box itself, not its children */ if (e.relatedTarget && uploadBox.contains(e.relatedTarget)) return; uploadBox.classList.remove('drag-over'); });
+uploadBox.addEventListener('dragover', e => e.preventDefault());
+// The whole #select_file now covers 100vh (flex-centered). Without blocking
+// dragover/drop on it, the browser intercepts the drop and navigates to the
+// file whenever the cursor is outside the 400px upload box. Block it there.
+selectFileScreen.addEventListener('dragover', e => e.preventDefault());
+selectFileScreen.addEventListener('drop', e => { e.preventDefault(); onFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', e => { onFiles(e.target.files); e.preventDefault(); });
+
+function onFiles(files) {
+  uploadBox.classList.remove('drag-over');
+  if (!files || files.length === 0) return showUploadError(STRINGS.invalid_file_format, 2500);
+  const f = files[0];
+  // Accept anything: .jar/.zip are unzipped, .class is decompiled, and any
+  // other file (.txt/.java/.xml/…) is treated as a single resource to view.
+  // The server validates; we just pass it through.
+  uploadBox.setAttribute('x-selected', 'true');
+  uploadBox.classList.add('loading');
+  uploadDesc(STRINGS.loading);
+  uploadFile(f);
+}
+
+async function uploadFile(file) {
+  try {
+    const r = await fetch('/api/upload', { method: 'POST', headers: { 'x-filename': file.name }, body: file });
+    const s = await r.json();
+    if (!r.ok) throw new Error(s.error || 'upload failed');
+    onOpened(s);
+  } catch (e) {
+    showUploadError(e.message, 3000);
+  } finally {
+    uploadBox.classList.remove('loading');
+  }
+}
+
+async function openByPath() {
+  const p = document.getElementById('pathInput').value.trim();
+  if (!p) return;
+  uploadDesc(STRINGS.loading);
+  try {
+    const s = await api('/api/open', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ path: p }) });
+    onOpened(s);
+  } catch (e) { showUploadError(e.message, 3000); }
+}
+
+function uploadDesc(html) { document.getElementById('upload_desc').innerHTML = html; }
+function showUploadError(msg, ms, isHtml=false) {
+  uploadBox.removeAttribute('x-selected');
+  const d = document.getElementById('upload_desc');
+  if (isHtml) d.innerHTML = msg; else d.innerText = msg;
+  d.style.color = 'rgba(231, 76, 60, 1.0)';
+  setTimeout(() => { d.innerHTML = STRINGS.upload_desc; d.style.color = 'black'; }, ms);
+}
+
+function onOpened(s) {
+  S.sessionId = s.jar_id; S.filename = s.filename;
+  S.currentClass = null; S.mode = 'source'; S.globalView = null;
+  S.codeCache.clear(); S.domCache.clear(); clearDownload();
+  document.getElementById('select_file').style.display = 'none';
+  const bf = document.getElementById('browse_files');
+  bf.classList.add('show');
+  bf.style.display = 'flex';
+  loadClasses();
+}
+
+function goHome() { if (S.sessionId && confirm('Close the current JAR and go back?')) closeSession(); }
+
+async function closeSession() {
+  if (!S.sessionId) return;
+  await api(`/api/sessions/${enc(S.sessionId)}`, { method:'DELETE' }).catch(()=>{});
+  resetState();
+  document.getElementById('select_file').style.display = 'block';
+  const bf2 = document.getElementById('browse_files');
+  bf2.classList.remove('show');
+  bf2.style.display = 'none';
+  document.getElementById('clinitBadge').textContent = '—';
+  document.getElementById('clinitBadge').classList.remove('danger');
+  fileInput.value = '';
+}
+function resetState() {
+  S.sessionId = null; S.filename = null; S.classes = []; S.currentClass = null;
+  S.globalView = null; S.codeCache.clear(); S.domCache.clear(); S.entryMap.clear(); S.currentPath = null; clearDownload();
+}
+
+async function loadClasses() {
+  // Use /entries (all archive entries with full paths + extensions + resources)
+  // instead of /classes (dotted names, no extensions, classes only).
+  const r = await api(`/api/sessions/${enc(S.sessionId)}/entries?limit=50000`);
+  // Keep a map: internal path -> {class_name (dotted or null), kind, size}
+  S.entryMap = new Map(r.items.map((it) => [it.path, it]));
+  // For backward compat with tools that need a flat class-name list:
+  S.classes = r.items.filter((it) => it.kind === 'class').map((it) => it.class_name);
+  refreshClinitBadge();
+  renderTree();
+  showRootDesc();
+  // If there's exactly one entry, auto-open it immediately (jdec.app's V() does
+  // this for single .class uploads; we extend it to single-resource uploads too).
+  if (r.items.length === 1) {
+    selectFile(r.items[0].path);
+  } else if (pendingDeepLink) {
+    // ★ ?file= deep-link (v2 parity): auto-open a specific class/resource from
+    // the URL. pendingDeepLink is set during onFiles() from URLSearchParams.
+    const target = pendingDeepLink;
+    pendingDeepLink = null;
+    // Convert dotted class name to internal path if needed:
+    // "com.example.Foo" -> "com/example/Foo.class"; "META-INF/MANIFEST.MF" -> as-is
+    let path = target;
+    if (!target.includes('/') && !target.includes('.')) {
+      path = target; // bare filename
+    } else if (!target.includes('/')) {
+      path = target.replace(/\./g, '/') + '.class';
+    }
+    if (S.entryMap.has(path)) {
+      selectFile(path);
+    } else {
+      // Try matching by class_name (dotted) for entries that are classes
+      const hit = r.items.find((it) => it.class_name === target);
+      if (hit) selectFile(hit.path);
+    }
+  } else {
+    // focus first file (like jdec)
+    setTimeout(() => {
+      const first = document.querySelector('#tree .leaf a.title');
+      if (first) first.focus();
+    }, 50);
+  }
+}
+
+// Refresh the static-initializer badge in the Tools menu. This scans every class
+// in the JAR server-side, so on large JARs (50k+ classes) it can take a long
+// time. Fire it in the background AFTER the tree renders so it never blocks the
+// UI — the badge starts as "—" and fills in when ready. If it times out or
+// fails, the badge simply stays neutral.
+let _clinitInFlight = false;
+async function refreshClinitBadge() {
+  if (_clinitInFlight) return;          // don't stack concurrent scans
+  _clinitInFlight = true;
+  try {
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/static-initializers`);
+    const b = document.getElementById('clinitBadge');
+    if (!b || !S.sessionId) return;     // session closed while we were fetching
+    if (r.dangerous_count > 0) { b.textContent = r.dangerous_count + ' ⚠'; b.classList.add('danger'); }
+    else { b.textContent = String(r.count || 0); b.classList.remove('danger'); }
+  } catch {
+    // Large JAR may time out — leave badge at "—" rather than blocking the UI.
+    const b = document.getElementById('clinitBadge');
+    if (b) b.textContent = '—';
+  } finally {
+    _clinitInFlight = false;
+  }
+}
+
+// ----- tree (port of jdec's W/H/$/ee/ie/fe) -----
+function buildTreeData(entries) {
+  // Build nested tree from internal paths like "com/example/Foo.class".
+  // entries: array of {path, kind, class_name, size}
+  // JDec hides inner classes (Foo$Bar.class) from the tree — they're automatically
+  // bundled when decompiling the parent class. We do the same.
+  const map = new Map();
+  for (const entry of entries) {
+    // Skip inner classes — they're sent alongside the parent on decompile.
+    // JDec's $(): filters entries where indexOf("$") && endsWith(".class")
+    const baseName = entry.path.split('/').pop();
+    if (entry.kind === 'class' && baseName.includes('$')) continue;
+
+    const parts = entry.path.split('/');
+    let node = map;
+    for (let i = 0; i < parts.length - 1; i++) {
+      let next = node.get(parts[i]);
+      if (!next) { next = new Map(); node.set(parts[i], next); }
+      node = next;
+    }
+    const fileName = parts[parts.length - 1];
+    (node.$child || (node.$child = [])).push({
+      text: fileName,                  // keep the extension! "Foo.class", "MANIFEST.MF"
+      dataAttr: { fullPath: entry.path, kind: entry.kind, className: entry.class_name || '' },
+      fileSize: entry.size,
+    });
+  }
+  function toChildren(m) {
+    const out = [];
+    for (const [k, v] of m) out.push({ text: k, children: toChildren(v) });
+    if (m.$child) out.push(...m.$child);
+    return out;
+  }
+  return toChildren(map);
+}
+
+function renderTree() {
+  const root = document.getElementById('tree');
+  root.innerHTML = '';
+  const countEl = document.getElementById('treeCount');
+  if (countEl) countEl.textContent = String(S.entryMap.size);
+  if (!S.sessionId) return;
+  const filter = document.getElementById('treeFilter').value.toLowerCase();
+  const allEntries = Array.from(S.entryMap.values());
+  const filtered = filter
+    ? allEntries.filter((e) => e.path.toLowerCase().includes(filter))
+    : allEntries;
+  const data = buildTreeData(filtered);
+  // Sort: META-INF first, folders before files, alphabetical — JDec's Q()/X()
+  sortTree(data);
+  root.classList.add('inspire-tree');
+  const ol = document.createElement('ol');
+  // Root node
+  const rootLi = makeNode({ text: S.filename || 'Root', children: data, dataAttr: { 'is-root': true } }, true);
+  rootLi.classList.remove('collapsed'); rootLi.classList.add('expanded');
+  const rootIcon = rootLi.querySelector('a.title > .icon');
+  if (rootIcon) { rootIcon.classList.remove('icon-folder'); rootIcon.classList.add('icon-folder-open'); }
+  ol.appendChild(rootLi);
+  root.appendChild(ol);
+  bindTreeEvents(root);
+  // Auto-expand single-child folder chains so classes are immediately visible
+  // (mirrors jdec.app behavior: com -> example auto-drills to show the classes)
+  autoExpandChains(rootLi);
+}
+
+// Recursively expand folders so that single-child folder chains drill down to
+// the actual files, AND terminal folders containing leaves are opened. This
+// mirrors jdec.app's behavior where opening a JAR immediately shows the classes
+// without manual clicking through com → example.
+function autoExpandChains(li) {
+  // No auto-expansion — the user prefers to expand folders manually. The tree
+  // renders fully collapsed (except the root), matching jdec.app's default.
+  void li;
+}
+
+function sortTree(nodes) {
+  nodes.forEach(n => { if (n.children) sortTree(n.children); });
+  nodes.sort((a, b) => {
+    const prio = (n) => n.text === 'META-INF' ? 190 : (n.children ? 101 : 1);
+    const pa = prio(a) - a.text.localeCompare(b.text);
+    const pb = prio(b) - b.text.localeCompare(b.text);
+    return pa < pb ? -1 : pa > pb ? 1 : 0;
+  });
+}
+
+let tabindexCounter = 1;
+function makeNode(node, isRoot = false) {
+  const hasChildren = node.children && node.children.length > 0;
+  const li = document.createElement('li');
+  li.className = hasChildren ? 'collapsed folder' : 'leaf';
+  if (isRoot) li.setAttribute('data-is-root', 'true');
+  if (node.dataAttr) for (const k in node.dataAttr) li.setAttribute('data-' + k, node.dataAttr[k]);
+  const wrap = document.createElement('div'); wrap.className = 'title-wrap'; li.appendChild(wrap);
+  const a = document.createElement('a');
+  // JDec's DOM: <a class="title"><i class="icon icon-file-empty"></i>Text</a>
+  // The icon is a separate child element (absolute-positioned relative to .title),
+  // NOT applied to the <a> itself — putting both classes on the <a> makes the whole
+  // link collapse to a 14x14 absolute box and hides the text.
+  a.className = 'title';
+  if (hasChildren) {
+    const ic = document.createElement('i');
+    ic.className = 'icon icon-folder';
+    a.appendChild(ic);
+  } else {
+    const ic = document.createElement('i');
+    ic.className = 'icon icon-file-empty';
+    a.appendChild(ic);
+  }
+  a.appendChild(document.createTextNode(node.text));
+  a.setAttribute('tabindex', String(tabindexCounter++));
+  if (node.fileSize) a.setAttribute('title', `${node.text} (${formatBytes(node.fileSize)})`);
+  else a.setAttribute('title', node.text);
+  wrap.appendChild(a);
+  if (hasChildren) {
+    const ol = document.createElement('ol');
+    node.children.forEach(c => ol.appendChild(makeNode(c)));
+    li.appendChild(ol);
+  }
+  return li;
+}
+
+function bindTreeEvents(root) {
+  // jdec's fe(): single delegated click handler on first li
+  const first = root.querySelector('li');
+  if (first) {
+    first.addEventListener('click', onTreeClick, false);
+    first.addEventListener('keydown', onTreeKeydown, false);
+  }
+}
+
+function onTreeClick(e) {
+  // Find the enclosing <li> robustly (target may be <i>, <a>, .title-wrap, or deeper)
+  let li = e.target;
+  while (li && li.tagName !== 'LI') li = li.parentNode;
+  if (!li || !li.classList) return;
+  if (li.classList.contains('folder')) {
+    if (li.getAttribute('data-is-root')) { showRootDesc(); return; }
+    if (e.ctrlKey) {
+      // Ctrl+click → expand/collapse ALL subfolders recursively (jdec's de())
+      const isCollapsed = li.classList.contains('collapsed');
+      expandRecursive(li, isCollapsed);
+    } else {
+      // Shift+click → expand only single-subfolder chains (jdec's se())
+      toggleFolder(li, e.shiftKey);
+    }
+  } else if (li.classList.contains('leaf')) {
+    selectFile(li.getAttribute('data-fullpath'));
+  }
+}
+
+// JDec's de(): recursively expand/collapse all descendant folders
+function expandRecursive(li, expand) {
+  if (expand) expandFolder(li); else collapseFolder(li);
+  const ol = li.querySelector(':scope > ol');
+  if (ol) {
+    for (const child of ol.querySelectorAll(':scope > li.folder')) {
+      expandRecursive(child, expand);
+    }
+  }
+}
+
+// JDec's se(): toggle folder, and if Shift+click, also expand single-subfolder chains
+function toggleFolder(li, shiftChain) {
+  if (li.classList.contains('collapsed')) {
+    expandFolder(li);
+    if (shiftChain) {
+      // Expand only subfolders that have a single sub-folder
+      const ol = li.querySelector(':scope > ol');
+      if (ol) {
+        const subFolders = ol.querySelectorAll(':scope > li.folder');
+        if (subFolders.length === 1) toggleFolder(subFolders[0], true);
+      }
+    }
+  } else {
+    collapseFolder(li);
+  }
+}
+
+function expandFolder(li) {
+  li.classList.remove('collapsed'); li.classList.add('expanded');
+  const ic = li.querySelector('a.title > .icon');
+  if (ic) { ic.classList.remove('icon-folder'); ic.classList.add('icon-folder-open'); }
+}
+function collapseFolder(li) {
+  li.classList.add('collapsed'); li.classList.remove('expanded');
+  const ic = li.querySelector('a.title > .icon');
+  if (ic) { ic.classList.add('icon-folder'); ic.classList.remove('icon-folder-open'); }
+}
+
+function onTreeKeydown(e) {
+  // target may be the <i> icon; find the <a.title> that owns the tabindex
+  let a = e.target;
+  while (a && a.tagName !== 'A') a = a.parentNode;
+  if (!a || !a.classList || !a.classList.contains('title')) return;
+  const tabindex = parseInt(a.getAttribute('tabindex'));
+  const all = () => Array.from(document.querySelectorAll('a.title[tabindex]')).filter(el => el.offsetParent !== null);
+  // JDec: Ctrl+ArrowDown/Up skips by 2 for faster navigation
+  const skip = e.ctrlKey ? 2 : 0;
+  if (e.key === 'Enter' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    // JDec: Ctrl+ArrowRight opens a leaf AND focuses the code pane
+    if (e.key === 'ArrowRight' && e.ctrlKey) {
+      let li = a;
+      while (li && li.tagName !== 'LI') li = li.parentNode;
+      if (li && li.classList.contains('leaf')) {
+        selectFile(li.getAttribute('data-fullpath')).then(() => {
+          document.getElementById('code').focus();
+        });
+        document.body.classList.remove('using-mouse');
+        e.preventDefault();
+        return;
+      }
+    }
+    onTreeClick(e); e.preventDefault(); return;
+  }
+  if (e.key === 'ArrowUp') {
+    const prev = all().filter(el => parseInt(el.getAttribute('tabindex')) < tabindex).sort((x,y) => parseInt(y.getAttribute('tabindex')) - parseInt(x.getAttribute('tabindex')));
+    const target = prev[skip] || prev[0];
+    if (target) target.focus();
+    e.preventDefault();
+  } else if (e.key === 'ArrowDown') {
+    const next = all().filter(el => parseInt(el.getAttribute('tabindex')) > tabindex).sort((x,y) => parseInt(x.getAttribute('tabindex')) - parseInt(x.getAttribute('tabindex')));
+    const target = next[skip] || next[0];
+    if (target) target.focus();
+    e.preventDefault();
+  }
+}
+
+// ----- selecting a file → decompile (class) or view (resource) -----
+// Helper: select by dotted class name (from search results etc.) — converts to internal path.
+function selectFileByClassName(dottedName) {
+  const internalPath = dottedName.replace(/\./g, '/') + '.class';
+  selectFile(internalPath);
+}
+
+// Select a class AND highlight a specific string literal in the decompiled code
+// (jdec's k() — jumps to the first matching string token with a yellow fade).
+async function selectFileByClassNameAndHighlight(dottedName, stringToHighlight) {
+  const internalPath = dottedName.replace(/\./g, '/') + '.class';
+  pendingStringHighlight = stringToHighlight;
+  await selectFile(internalPath);
+  // After decompilation + Prism highlighting, try to jump to the string.
+  // Give Prism a moment to finish highlighting.
+  setTimeout(() => highlightStringInCode(stringToHighlight), 300);
+}
+
+async function selectFile(fullPath) {
+  // fullPath is the internal archive path, e.g. "com/example/Foo.class" or "META-INF/MANIFEST.MF"
+  const entry = S.entryMap.get(fullPath);
+  if (!entry) return;
+  clearActive();
+  const sel = document.querySelector(`.leaf[data-fullpath="${cssEscape(fullPath)}"] a.title`);
+  if (sel) { sel.classList.add('active'); sel.focus(); }
+  S.currentPath = fullPath;
+  S.methodSlice = '';
+  S.globalView = null;
+  // Determine file type by extension (jdec's U() switch)
+  const ext = getExtension(fullPath);
+  if (entry.kind === 'class') {
+    // .class file -> decompile. entry.class_name is the dotted name the API expects.
+    S.currentClass = entry.class_name;
+    S.mode = 'source';
+    renderToolbar();
+    await decompileSelected(entry.class_name);
+  } else if (['png', 'jpeg', 'jpg', 'gif', 'svg', 'bmp', 'webp'].includes(ext)) {
+    // Image file -> show inline (jdec's U() image branch)
+    S.currentClass = null;
+    S.mode = 'image';
+    renderToolbar();
+    await loadImage(fullPath, ext);
+  } else {
+    // resource file -> view its contents
+    S.currentClass = null;
+    S.mode = 'resource';
+    renderToolbar();
+    await loadResource(fullPath);
+  }
+}
+
+function getExtension(path) {
+  const fileName = path.substring(path.lastIndexOf('/') + 1);
+  const dot = fileName.lastIndexOf('.');
+  return dot >= 0 ? fileName.substring(dot + 1).toLowerCase() : '';
+}
+
+// JDec's getLanguageFromExtension: maps file extensions to Prism language names.
+function getLanguageFromExtension(ext) {
+  const map = {
+    txt: 'none', classpath: 'xml', project: 'xml', xsd: 'xml', dtd: 'xml',
+    xml: 'markup', html: 'markup', htm: 'markup', css: 'css', js: 'javascript',
+    json: 'json', yaml: 'yaml', yml: 'yaml', properties: 'properties',
+    toml: 'toml', md: 'markdown', sql: 'sql', csv: 'csv', svg: 'markup',
+  };
+  return map[ext] || ext || 'none';
+}
+
+async function loadImage(path, ext) {
+  setLoading(true, 'Loading image...');
+  try {
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/resource?path=${enc(path)}`);
+    const pre = document.getElementById('code');
+    const pane = document.getElementById('pane');
+    pane.style.display = 'none';
+    pre.style.display = 'flex';
+    pre.classList.remove('root', 'loading');
+    pre.innerHTML = '';
+    pre.style.alignItems = 'center';
+    pre.style.justifyContent = 'center';
+    pre.style.padding = '20px';
+    const img = document.createElement('img');
+    const mime = ext === 'jpg' ? 'jpeg' : ext;
+    img.src = `data:image/${mime};base64,${r.content}`;
+    img.style.maxWidth = '100%';
+    img.style.maxHeight = '100%';
+    img.style.objectFit = 'contain';
+    pre.appendChild(img);
+    document.getElementById('code-loading-info').classList.remove('visible');
+  } catch (e) {
+    showPaneErr(e);
+  } finally {
+    setLoading(false);
+    // reset pre styles
+    const pre = document.getElementById('code');
+    pre.style.alignItems = '';
+    pre.style.justifyContent = '';
+    pre.style.padding = '';
+  }
+}
+
+function clearActive() {
+  const prev = document.querySelector('.leaf a.title.active');
+  if (prev) prev.classList.remove('active');
+}
+
+async function decompileSelected(className) {
+  const cached = S.codeCache.get(className);
+  if (cached) {
+    displayCode(cached.code, cached.lang, className);
+    setDownload(className.replace(/\.class$/i, '.java'), cached.code, 'text/x-java');
+    return;
+  }
+  setLoading(true);
+  const startTime = Date.now();
+  try {
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/decompile?class=${enc(className)}&engine=${enc(S.engine)}`);
+    const totalTime = Date.now() - startTime;
+    const code = r.source;
+    const lineCount = code.split('\n').length;
+    const meta = document.getElementById('srcMeta');
+    if (meta) meta.textContent = `${r.engine}${r.cached?' · cached':''} · ${totalTime}ms · ${lineCount} lines`;
+    // JDec prepends a timing header comment — we do the same for transparency
+    const header = `/* decompiled by ${r.engine} in ${totalTime}ms (${lineCount} lines) */\n`;
+    displayCode(header + code, 'java', className);
+    setDownload(className.replace(/\.class$/i, '.java'), code, 'text/x-java');
+    if (!S.mode || S.mode === 'source') S.codeCache.set(className, { code: header + code, lang: 'java' });
+  } catch (e) {
+    displayCode('Error: ' + e.message, 'none', className);
+  } finally { setLoading(false); }
+}
+
+async function loadResource(path) {
+  setLoading(true, 'Loading resource...');
+  try {
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/resource?path=${enc(path)}`);
+    let code, lang;
+    if (r.kind === 'text') {
+      code = r.content;
+      lang = getLanguageFromExtension(getExtension(path));
+    } else {
+      // base64 binary — show a placeholder with metadata
+      code = `[Binary resource — ${r.size} bytes]\n\nPath: ${path}\n(Double-click to download, or use the download button if enabled.)`;
+      lang = 'none';
+    }
+    displayCode(code, lang, path);
+    // allow downloading the resource
+    setDownload(path.split('/').pop(), code, r.kind === 'text' ? 'text/plain' : 'application/octet-stream');
+  } catch (e) {
+    displayCode('Error: ' + e.message, 'none', path);
+  } finally { setLoading(false); }
+}
+
+function displayCode(code, lang, fullPath) {
+  const pre = document.getElementById('code');
+  const pane = document.getElementById('pane');
+  pane.style.display = 'none';
+  pre.style.display = 'block';
+  pre.classList.remove('root', 'line-numbers-lt-lg');
+  pre.innerHTML = '';
+  pre.scrollTop = 0;
+
+  // ★ DOM-level Prism cache (mirrors jdec.app v1's P Map): if we already
+  // highlighted this exact file+lang, just clone the cached <code> DOM node
+  // and append it — truly instant, no Prism.highlightElement re-run.
+  const domCached = S.domCache.get(fullPath);
+  if (domCached && domCached.lang === lang) {
+    pre.classList.add('line-numbers');
+    if (code.split('\n').length > 999) pre.classList.add('line-numbers-lt-lg');
+    pre.appendChild(domCached.node.cloneNode(true));
+    pre.classList.remove('loading');
+    document.getElementById('code-loading-info').classList.remove('visible');
+    return;
+  }
+
+  // jdec's T(): build <code class="language-java">, run Prism.highlightElement
+  const codeEl = document.createElement('code');
+  codeEl.textContent = code;
+  if (lang && lang !== 'none') {
+    pre.classList.add('line-numbers');
+    // JDec: for very large files (>999 lines), add a class for smaller line numbers
+    if (code.split('\n').length > 999) pre.classList.add('line-numbers-lt-lg');
+    codeEl.className = 'language-' + lang;
+    try {
+      if (window.Prism && Prism.languages[lang]) {
+        Prism.highlightElement(codeEl);
+        if (Prism.plugins && Prism.plugins.lineNumbers) {
+          Prism.plugins.lineNumbers.init({ code, element: codeEl });
+        }
+      }
+    } catch (err) { console.error('prism error', err); }
+  }
+  pre.appendChild(codeEl);
+  pre.classList.remove('loading');
+  document.getElementById('code-loading-info').classList.remove('visible');
+
+  // Cache the Prism-highlighted DOM node for instant re-display on re-selection.
+  // Only cache when highlighting actually happened (lang is set and not 'none').
+  if (lang && lang !== 'none') {
+    S.domCache.set(fullPath, { node: codeEl.cloneNode(true), lang });
+  }
+}
+
+function showRootDesc() {
+  const pre = document.getElementById('code');
+  pre.classList.add('root');
+  pre.innerHTML = STRINGS.root_desc;
+  clearActive();
+  clearDownload();
+  document.getElementById('code-loading-info').classList.remove('visible');
+  pre.classList.remove('loading');
+}
+
+function setLoading(on, msg = STRINGS.decompiling) {
+  const el = document.getElementById('code-loading-info');
+  el.innerText = msg;
+  if (on) { el.classList.add('visible'); document.getElementById('code').classList.add('loading'); }
+  else { el.classList.remove('visible'); document.getElementById('code').classList.remove('loading'); }
+}
+
+// ----- download button (port of jdec's F() / D()) -----
+function setDownload(filename, content, mime) {
+  clearDownload();
+  const a = document.getElementById('opened-file');
+  const blob = new Blob([content], { type: mime || '' });
+  S.downloadBlobUrl = URL.createObjectURL(blob);
+  a.download = filename;
+  a.href = S.downloadBlobUrl;
+  a.title = `Download ${filename} (${formatBytes(content.length)})`;
+  a.style.display = 'inline-flex';
+  a.querySelector('span').textContent = filename;
+}
+function clearDownload() {
+  const a = document.getElementById('opened-file');
+  if (S.downloadBlobUrl) { URL.revokeObjectURL(S.downloadBlobUrl); S.downloadBlobUrl = null; }
+  delete a.download; delete a.href; delete a.title;
+  a.style.display = 'none';
+  a.querySelector('span').textContent = '';
+}
+
+// Decompile every top-level class and trigger a download of the combined source.
+// Shows progress in the code pane; the server streams one big text/plain response.
+async function downloadAllSources() {
+  if (!S.sessionId) return;
+  closeMenu();
+  const info = document.getElementById('code-loading-info');
+  info.textContent = 'Decompiling all classes… this may take a while for large JARs';
+  info.classList.add('visible');
+  document.getElementById('code').classList.add('loading');
+  const startTime = Date.now();
+  try {
+    // Fetch the ZIP source package: each class → separate .java file at its package path
+    const r = await fetch(`/api/sessions/${enc(S.sessionId)}/decompile-zip?engine=${enc(S.engine)}`);
+    if (!r.ok) {
+      const s = await r.json().catch(() => ({ error: 'request failed' }));
+      throw new Error(s.error || `HTTP ${r.status}`);
+    }
+    const blob = await r.blob();
+    const totalTime = Date.now() - startTime;
+    const totalBytes = blob.size;
+    // Trigger download
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (S.filename || 'sources').replace(/\.(jar|war|ear|zip|jmod)$/i, '') + '-sources.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    // Show summary
+    info.classList.remove('visible');
+    document.getElementById('code').classList.remove('loading');
+    showPane(`<div style="padding:32px;text-align:center">
+      <h3>✓ Source package downloaded</h3>
+      <div style="color:#27ae60;font-size:48px;margin:16px 0">📦</div>
+      <div style="font-size:14px;color:#666">
+        <b>${a.download}</b><br>
+        ${(totalBytes / 1024).toFixed(0)} KB · ${totalTime}ms<br>
+        Each class is a separate .java file at its package path (e.g. com/example/Foo.java)
+      </div>
+    </div>`);
+  } catch (e) {
+    info.classList.remove('visible');
+    document.getElementById('code').classList.remove('loading');
+    showPane(`<div class="err">${esc(e.message)}</div>`);
+  }
+}
+
+// ----- toolbar (jdec has none — we add a very slim one for engine + advanced views) -----
+function renderToolbar() {
+  const tb = document.getElementById('toolbar');
+  if (S.globalView) {
+    const labels = { strings: 'String Search', extrefs: 'External References', clinit: 'Static Initializers', reach: 'Reachability', stredit: 'String Editor' };
+    let html = `<div class="vtab active">${labels[S.globalView]}</div><div class="spacer"></div>`;
+    if (S.globalView === 'strings' || S.globalView === 'stredit') html += `<label>search</label><input id="q" placeholder="needle" onkeydown="if(event.key==='Enter')loadStrings()"><button onclick="loadStrings()">Go</button><span class="meta" id="strMeta"></span>`;
+    if (S.globalView === 'reach') html += `<label>class</label><input id="rc" placeholder="com.example.Foo" value="${esc(S.currentClass||'')}"><label>method</label><input id="rm" placeholder="main"><button onclick="loadReach()">Trace</button>`;
+    tb.innerHTML = html;
+    return;
+  }
+  if (!S.currentClass) {
+    // resource mode: show a simple label, no class-specific tabs
+    if (S.mode === 'resource' && S.currentPath) {
+      tb.innerHTML = `<div class="vtab active">Resource</div><div class="spacer"></div><span class="meta">${esc(S.currentPath)}</span>`;
+    } else {
+      tb.innerHTML = '';
+    }
+    return;
+  }
+  const vtabs = [['source','Source'],['bytecode','Bytecode'],['info','Info'],['refs','Find usages'],['cpool','Constant Pool']]
+    .map(([m,l]) => `<div class="vtab ${S.mode===m?'active':''}" onclick="setMode('${m}')">${l}</div>`).join('');
+  let html = `<div style="display:flex">${vtabs}</div><div class="spacer"></div>`;
+  if (S.mode === 'source') {
+    html += `<label>engine</label><select onchange="S.engine=this.value;S.codeCache.clear();S.domCache.clear();decompileSelected(S.currentClass)">${['vineflower','cfr','procyon','fernflower'].map(e=>`<option ${e===S.engine?'selected':''}>${e}</option>`).join('')}</select>`;
+    html += `<label>method</label><input id="ms" value="${esc(S.methodSlice)}" placeholder="(optional)" oninput="S.methodSlice=this.value" onkeydown="if(event.key==='Enter')sliceMethod()"><button onclick="sliceMethod()">Slice</button>`;
+    html += `<span class="meta" id="srcMeta"></span>`;
+  } else if (S.mode === 'bytecode') {
+    html += `<label>method</label><input id="bm" placeholder="(blank = list all)" onkeydown="if(event.key==='Enter')loadBytecode()"><button onclick="loadBytecode()">Show</button>`;
+  } else if (S.mode === 'refs') {
+    html += `<label>method</label><input id="rm" placeholder="(opt)"><label>field</label><input id="rf" placeholder="(opt)"><button onclick="loadRefs()">Find</button>`;
+  }
+  tb.innerHTML = html;
+}
+
+function setMode(m) { S.mode = m; S.globalView = null; renderToolbar(); loadCurrent(); }
+function runGlobal(view) {
+  S.globalView = view; S.currentClass = null; S.mode = null; closeMenu();
+  clearActive(); renderToolbar(); loadGlobalView();
+}
+async function sliceMethod() {
+  if (!S.currentClass) return;
+  S.methodSlice = document.getElementById('ms').value.trim();
+  if (!S.methodSlice) { decompileSelected(S.currentClass); return; }
+  setLoading(true);
+  try {
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/decompile?class=${enc(S.currentClass)}&method=${enc(S.methodSlice)}&engine=${enc(S.engine)}`);
+    const meta = document.getElementById('srcMeta');
+    if (meta) meta.textContent = `${r.engine}${r.cached?' · cached':''} · ${S.methodSlice}`;
+    displayCode(r.source, 'java', S.currentClass);
+  } catch (e) { displayCode('Error: ' + e.message, 'none', S.currentClass); } finally { setLoading(false); }
+}
+
+async function loadCurrent() {
+  const pre = document.getElementById('code'); const pane = document.getElementById('pane');
+  pane.style.display = 'none'; pre.style.display = 'block'; pre.innerHTML = ''; pre.classList.remove('root','loading');
+  try {
+    if (S.mode === 'resource') return await loadResource(S.currentPath);
+    if (S.mode === 'source') return await decompileSelected(S.currentClass);
+    if (S.mode === 'bytecode') return await loadBytecode();
+    if (S.mode === 'info') return await loadInfo();
+    if (S.mode === 'refs') return await loadRefs();
+    if (S.mode === 'cpool') return await loadConstantPool();
+  } catch (e) { showPaneErr(e); }
+}
+
+async function loadBytecode() {
+  const m = document.getElementById('bm')?.value.trim() || '';
+  let url = `/api/sessions/${enc(S.sessionId)}/bytecode?class=${enc(S.currentClass)}`;
+  if (m) url += `&method=${enc(m)}`;
+  const r = await api(url);
+  if (r.lines) {
+    const pre = document.getElementById('code');
+    pre.innerHTML = `<code style="counter-reset: line">${r.lines.map(l => `<span style="color:#999;display:inline-block;width:4em;text-align:right;padding-right:12px">${l.offset}</span>${esc(l.instruction)}\n`).join('')}</code>`;
+  } else {
+    let html = `<h3>Methods in ${esc(r.class_name)}</h3><table><thead><tr><th>method</th><th>descriptor</th><th>stack</th><th>locals</th><th>lines</th></tr></thead><tbody>`;
+    for (const mm of r.methods) html += `<tr class="member-row" onclick="document.getElementById('bm').value='${esc(mm.method_name)}';loadBytecode()"><td class="mono">${esc(mm.method_name)}</td><td class="mono">${esc(mm.descriptor)}</td><td>${mm.stack}</td><td>${mm.locals}</td><td>${mm.line_count}</td></tr>`;
+    showPane(html + '</tbody></table>');
+  }
+}
+
+async function loadInfo() {
+  const r = await api(`/api/sessions/${enc(S.sessionId)}/class-info?class=${enc(S.currentClass)}`);
+  let html = `<h3>${esc(r.name)}</h3><div class="sub">${r.modifiers.join(' ')} · extends ${esc(r.super_name)}${r.interfaces.length?' · implements '+r.interfaces.map(esc).join(', '):''} · Java ${r.java.major}</div>`;
+  if (r.inner_classes.length) html += `<div class="sub">inner: ${r.inner_classes.map(esc).join(', ')}</div>`;
+  html += `<h4>Fields (${r.fields.length})</h4>`;
+  for (const f of r.fields) html += `<div class="member"><span class="mod">${f.modifiers.join(' ')}</span> <span class="mono">${esc(f.descriptor)}</span> <span class="nm">${esc(f.name)}</span></div>`;
+  html += `<h4>Methods (${r.methods.length})</h4>`;
+  for (const m of r.methods) html += `<div class="member"><span class="mod">${m.modifiers.join(' ')}</span> <span class="nm">${esc(m.name)}</span><span class="mono">${esc(m.descriptor)}</span></div>`;
+  showPane(html);
+}
+
+async function loadRefs() {
+  const method = document.getElementById('rm')?.value.trim() || '';
+  const field = document.getElementById('rf')?.value.trim() || '';
+  let url = `/api/sessions/${enc(S.sessionId)}/find-references?class=${enc(S.currentClass)}`;
+  if (method) url += `&method=${enc(method)}`;
+  if (field) url += `&field=${enc(field)}`;
+  const r = await api(url);
+  let html = `<h3>${r.count} reference(s) to ${esc(S.currentClass)}${method?'.'+esc(method):''}${field?'.'+esc(field):''}</h3>`;
+  for (const h of r.hits) {
+    const what = h.referenced.member_name ? `${h.referenced.kind} ${h.referenced.member_name}${h.referenced.member_descriptor||''}` : h.referenced.kind;
+    html += `<div class="ref-hit"><span class="who">${esc(h.caller.class_name)}.${esc(h.caller.method_name)}${esc(h.caller.method_descriptor)}</span> @${h.caller.offset} <span class="what">${esc(h.caller.mnemonic)} → ${esc(what)}</span></div>`;
+  }
+  if (!r.hits.length) html += '<div class="empty">no hits</div>';
+  showPane(html);
+}
+
+async function loadGlobalView() {
+  const pre = document.getElementById('code'); const pane = document.getElementById('pane');
+  pane.style.display = 'none'; pre.style.display = 'block'; pre.innerHTML = ''; pre.classList.remove('root','loading');
+  if (S.globalView === 'strings') return showPane('<div class="empty">Enter a search needle in the toolbar above (e.g. "http", "password").</div>');
+  if (S.globalView === 'stredit') return showPane('<div class="empty">Search for a string above, then click <b>Edit</b> on any result to modify it. Edited strings are saved as pending edits — use <b>Download edited JAR</b> in the Tools menu to export.</div>');
+  if (S.globalView === 'extrefs') return await loadExtRefs();
+  if (S.globalView === 'clinit') return await loadClinit();
+  if (S.globalView === 'reach') return showPane('<div class="empty">Set entry class and method in the toolbar, then click Trace.</div>');
+}
+
+async function loadStrings() {
+  const q = document.getElementById('q').value;
+  if (!q) return;
+  setLoading(true, 'Searching...');
+  try {
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/search-strings?q=${enc(q)}&limit=300`);
+    const meta = document.getElementById('strMeta');
+    if (meta) meta.textContent = `${r.items.length} hits`;
+    const isEdit = S.globalView === 'stredit';
+    let html = `<h3>${r.items.length} string hits for "${esc(q)}"${isEdit ? ' — click <b>Edit</b> to modify' : ''}</h3>`;
+    if (isEdit) {
+      html += `<table><thead><tr><th>class</th><th>value</th><th>tags</th><th></th></tr></thead><tbody>`;
+    } else {
+      html += `<table><thead><tr><th>class</th><th>preview</th><th>tags</th></tr></thead><tbody>`;
+    }
+    for (const it of r.items) {
+      const tags = it.tags.map(t => `<span class="danger-tag" style="background:#8e44ad">${t}</span>`).join(' ');
+      const cls = it.class_name.replace(/\./g, '/');
+      const entryPath = cls + '.class';
+      const safeVal = it.value;
+      if (isEdit) {
+        html += `<tr><td class="mono" style="color:#066797;cursor:pointer" onclick="selectFileByClassNameAndHighlight('${esc(it.class_name)}', ${JSON.stringify(it.value)})">${esc(it.class_name)}</td><td class="mono">${esc(it.value)}</td><td>${tags}</td><td><button class="mini-btn" onclick="editStringPrompt('${esc(cls)}', ${it.index}, ${JSON.stringify(safeVal)}, 0)">Edit</button></td></tr>`;
+      } else {
+        html += `<tr><td class="mono" style="color:#066797;cursor:pointer" onclick="selectFileByClassNameAndHighlight('${esc(it.class_name)}', ${JSON.stringify(it.value)})">${esc(it.class_name)}</td><td class="mono">${esc(it.preview)}</td><td>${tags}</td></tr>`;
+      }
+    }
+    showPane(html + '</tbody></table>');
+  } finally { setLoading(false); }
+}
+
+async function loadExtRefs() {
+  setLoading(true, 'Mapping...');
+  try {
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/external-refs`);
+    let html = `<h3>${r.total_unique_owners} external owners · jdk: ${r.by_category.jdk} · thirdparty: ${r.by_category.thirdparty}</h3>`;
+    html += `<table><thead><tr><th>owner</th><th>category</th><th>kinds</th><th>referenced by</th></tr></thead><tbody>`;
+    for (const x of r.refs) {
+      const cat = x.category === 'jdk' ? '<span style="color:#27ae60">jdk</span>' : '<span style="color:#8e44ad">thirdparty</span>';
+      html += `<tr><td class="mono">${esc(x.owner)}</td><td>${cat}</td><td class="mono">${x.kinds.join(',')}</td><td class="mono" style="font-size:11px">${x.referenced_by.map(esc).join(', ')}</td></tr>`;
+    }
+    showPane(html + '</tbody></table>');
+  } finally { setLoading(false); }
+}
+
+async function loadClinit() {
+  setLoading(true, 'Scanning...');
+  try {
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/static-initializers`);
+    let html = `<h3>${r.count} classes with &lt;clinit&gt; · <span style="color:#c0392b">${r.dangerous_count} dangerous</span></h3>`;
+    for (const i of r.inits) {
+      const tags = i.tags.map(t => `<span class="danger-tag">${esc(t)}</span>`).join(' ');
+      html += `<details class="${i.tags.length?'danger':''}" ${i.tags.length?'open':''}><summary>${esc(i.class_name)} ${tags} <span style="color:rgba(0,0,0,.4)">(${i.instruction_count} instrs)</span></summary><ul>`;
+      for (const c of i.called_methods) html += `<li>${esc(c.class_name)}.${esc(c.method_name)}<span style="color:rgba(0,0,0,.4)">${esc(c.descriptor)}</span></li>`;
+      html += '</ul></details>';
+    }
+    showPane(html);
+  } finally { setLoading(false); }
+}
+
+async function loadReach() {
+  const cls = document.getElementById('rc').value.trim();
+  const method = document.getElementById('rm').value.trim();
+  if (!cls || !method) return;
+  setLoading(true, 'Tracing...');
+  try {
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/reachability?class=${enc(cls)}&method=${enc(method)}`);
+    let html = `<h3>${r.reachable_count} reachable · edges: ${r.edges_explored} · cycles: ${r.has_cycles?'yes':'no'}</h3>`;
+    for (const n of r.reachable) {
+      const tag = n.method_name === '<clinit>' ? '<span class="danger-tag" style="background:#d29922">clinit</span> ' : '';
+      html += `<div class="member">${tag}<span class="mono">${esc(n.class_name)}.${esc(n.method_name)}<span style="color:rgba(0,0,0,.4)">${esc(n.descriptor)}</span></span></div>`;
+    }
+    if (r.unreachable_in_entry_class.length) {
+      html += `<h4>Possibly-unreachable siblings</h4>`;
+      for (const n of r.unreachable_in_entry_class) html += `<div class="member" style="color:rgba(0,0,0,.45)">${esc(n.method_name)}<span style="color:rgba(0,0,0,.3)">${esc(n.descriptor)}</span></div>`;
+    }
+    showPane(html);
+  } finally { setLoading(false); }
+}
+
+async function loadConstantPool() {
+  setLoading(true, 'Scanning constant pool...');
+  try {
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/constant-pool?class=${enc(S.currentClass)}`);
+    let html = `<h3>Constant Pool — ${esc(r.class_name)} (${r.count} entries)</h3>`;
+    html += `<table class="cpool"><thead><tr><th style="width:50px">#</th><th style="width:130px">tag</th><th>value</th></tr></thead><tbody>`;
+    for (const e of r.entries) {
+      let valHtml = esc(e.value);
+      // ★ String entries are editable: add an "Edit" button
+      if (e.tag === 8) { // CONSTANT_String
+        const safeVal = e.value.replace(/'/g, "\\'").replace(/\\/g, '\\\\');
+        valHtml = `<span class="cp-str" style="color:#8e44ad">${esc(e.value)}</span> <button class="mini-btn" onclick="editStringPrompt('${enc(S.currentClass ? S.currentClass.replace(/\./g,'/') : '')}', ${e.index}, ${JSON.stringify(e.value)}, ${e.string_index || 0})">Edit</button>`;
+      }
+      html += `<tr><td class="mono" style="color:#999">${e.index}</td><td><span class="cp-tag" style="color:#066797">${esc(e.tag_name)}</span></td><td class="mono" style="word-break:break-all">${valHtml}</td></tr>`;
+    }
+    html += '</tbody></table>';
+    showPane(html);
+  } finally { setLoading(false); }
+}
+
+// ===== JAR String Editor =====
+
+/** Prompt the user for a new string value and submit the edit. */
+function editStringPrompt(classPath, cpIndex, oldValue, utf8Index) {
+  const input = prompt('Edit string constant (CP #' + cpIndex + '):', oldValue);
+  if (input === null) return; // user cancelled
+  if (input === oldValue) return; // no change
+  doEditString(classPath, cpIndex, input);
+}
+
+async function doEditString(classPath, cpIndex, newValue) {
+  setLoading(true, 'Editing string...');
+  try {
+    // Find the actual entry path for this class
+    let entryPath = classPath;
+    if (!entryPath.endsWith('.class')) entryPath = entryPath + '.class';
+    const r = await api(`/api/sessions/${enc(S.sessionId)}/edit-string`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: entryPath, cp_index: cpIndex, new_value: newValue }),
+    });
+    if (r && r.ok) {
+      // Show a brief success toast and refresh the CP view
+      showEditBadge(r.pending_edits);
+      // Only refresh CP view if we're actually in the CP tab viewing a class
+      if (S.mode === 'cpool' && S.currentClass) loadConstantPool();
+    } else {
+      showPaneErr({ message: (r && r.error) || 'Edit failed' });
+    }
+  } catch (e) {
+    showPaneErr(e);
+  } finally { setLoading(false); }
+}
+
+/** Show a small badge indicating pending edits + a download button. */
+function showEditBadge(pendingCount) {
+  let badge = document.getElementById('editBadge');
+  if (!badge) {
+    badge = document.createElement('div');
+    badge.id = 'editBadge';
+    badge.style.cssText = 'position:fixed;bottom:16px;right:16px;background:#27ae60;color:#fff;padding:10px 16px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.3);z-index:9999;font-size:14px';
+    document.body.appendChild(badge);
+  }
+  badge.innerHTML = `✏️ ${pendingCount} edit${pendingCount>1?'s':''} pending. <a href="#" style="color:#fff;text-decoration:underline;margin-left:8px" onclick="downloadEditedJar();return false">Download JAR</a> <a href="#" style="color:rgba(255,255,255,.7);margin-left:8px" onclick="clearEdits();return false">Clear</a>`;
+}
+
+async function downloadEditedJar() {
+  const url = `/api/sessions/${enc(S.sessionId)}/download-jar`;
+  // Trigger download via a hidden anchor
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = (S.filename || 'app.jar').replace(/\.(jar|war|ear|zip|jmod)$/i, '') + '-edited.jar';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function clearEdits() {
+  try {
+    await api(`/api/sessions/${enc(S.sessionId)}/clear-edits`, { method: 'POST' });
+    const badge = document.getElementById('editBadge');
+    if (badge) badge.remove();
+    if (S.mode === 'cpool') loadConstantPool();
+  } catch (e) { alert('Clear failed: ' + e.message); }
+}
+
+function showPane(html) {
+  const pre = document.getElementById('code'); const pane = document.getElementById('pane');
+  pre.style.display = 'none'; pane.style.display = 'block'; pane.innerHTML = html;
+}
+function showPaneErr(e) { showPane(`<div class="err">${esc(e.message||String(e))}</div>`); }
+
+// ----- menu -----
+function toggleMenu(id) { document.getElementById(id).classList.toggle('open'); }
+function closeMenu() { document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); }
+document.addEventListener('click', e => { if (!e.target.closest('.menu')) closeMenu(); });
+
+// ----- helpers -----
+function formatBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n <= 1048576) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1048576).toFixed(1) + ' MB';
+}
+function cssEscape(s) {
+  try { return CSS.escape(s); } catch { return s.replace(/"/g, '\\"'); }
+}
+
+// keyboard: Ctrl+ArrowLeft from code → back to tree (jdec's re())
+document.getElementById('code').addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'ArrowLeft') {
+    const cur = document.querySelector('.leaf a.title.active');
+    if (cur) { cur.classList.add('return-focus'); cur.focus(); setTimeout(() => cur.classList.remove('return-focus'), 520); }
+  }
+});
+
+// JDec's using-mouse accessibility: track mouse vs keyboard navigation.
+// Focus rings (outline, underline) only show when navigating by keyboard.
+window.addEventListener('mousedown', () => document.body.classList.add('using-mouse'));
+window.addEventListener('keydown', e => { if (e.key === 'Tab') document.body.classList.remove('using-mouse'); });
+
+// String search → highlight in decompiled code (jdec's k()).
+// After decompiling, if a string search query is pending, jump to the first
+// matching string literal in the code with a yellow fade animation.
+let pendingStringHighlight = null;
+function highlightStringInCode(query) {
+  if (!query) return;
+  const tokens = document.querySelectorAll('#code span.token.string');
+  for (const t of tokens) {
+    const text = t.textContent.replace(/^"|"$/g, '');
+    if (text === query || text.includes(query)) {
+      t.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
+      t.classList.remove('str-highlight');
+      void t.offsetWidth; // force reflow to restart animation
+      t.classList.add('str-highlight');
+      break;
+    }
+  }
+}
+
+renderTree();
+</script>
+</body>
+</html>

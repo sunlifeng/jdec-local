@@ -1,0 +1,42 @@
+# docker-compose.yml for jdec-local
+#
+# Quick start:
+#   docker compose up --build
+#
+# Then visit http://localhost:8787
+#
+# The default profile runs the Web UI. To run the MCP server (for Claude Code /
+# Cursor) instead, uncomment the mcp service below.
+
+services:
+  jdec-web:
+    build: .
+    image: jdec-local:latest
+    container_name: jdec-local-web
+    ports:
+      - "8787:8787"
+    environment:
+      - JDEC_WEB_HOST=0.0.0.0
+      - JDEC_WEB_PORT=8787
+      # Optional: override the working directory for temp decompile output.
+      # The container uses /tmp inside the image by default.
+      - TMPDIR=/tmp
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8787/api/health').then(r=>r.ok?process.exit(0):process.exit(1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Uncomment to run the MCP server (stdio transport) instead of the Web UI.
+  # Use with: docker compose run --rm jdec-mcp
+  #
+  # jdec-mcp:
+  #   build: .
+  #   image: jdec-local:latest
+  #   container_name: jdec-local-mcp
+  #   command: ["node", "dist/src/index.js"]
+  #   stdin_open: true
+  #   # No ports — MCP uses stdio, not HTTP
+  #   restart: "no"

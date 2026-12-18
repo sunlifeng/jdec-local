@@ -1,0 +1,17 @@
+# Exclude everything not needed for the Docker build.
+# The Dockerfile downloads engines itself, so local engines/ can be excluded
+# to avoid shipping stale/mismatched JARs — but include the dir for the builder.
+
+node_modules/
+dist/
+.git/
+reference/
+test/
+*.log
+*.md
+hs_err_pid*
+replay_pid*
+docker-compose.yml
+.dockerignore
+
+# Keep: package.json, package-lock.json, tsconfig.json, src/, scripts/download-engines.sh
