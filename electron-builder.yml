@@ -13,6 +13,7 @@ directories:
 files:
   - "dist-electron/**/*"
   - "dist/src/**/*"
+  - "electron/preload.cjs"
   - "package.json"
   # Production runtime deps are auto-pruned (devDependencies stripped).
   - "node_modules/**/*"

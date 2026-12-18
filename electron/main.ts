@@ -104,24 +104,56 @@ async function probeJava(): Promise<{ ok: boolean; version: string; error?: stri
 // ---- App lifecycle ---------------------------------------------------------
 
 async function bootstrap() {
+  try {
+    await bootstrapInner();
+  } catch (e) {
+    const err = e as Error | undefined;
+    const msg = err && err.stack ? err.stack : (err ? String(err) : '(unknown error)');
+    console.error('[jdec-electron] FATAL:', msg);
+    // Also write to a log file (the packaged .exe may not have a console to read stderr from).
+    try {
+      const { writeFileSync } = await import('node:fs');
+      const { join: _join } = await import('node:path');
+      const { app: _app } = await import('electron');
+      const logPath = _join(_app.getPath('userData'), 'jdec-electron-fatal.log');
+      writeFileSync(logPath, new Date().toISOString() + '\n' + msg + '\n', 'utf-8');
+      dialog.showErrorBox('jdec-local failed to start',
+        msg + '\n\n(A copy of this error was saved to:\n' + logPath + ')');
+    } catch {
+      dialog.showErrorBox('jdec-local failed to start', msg);
+    }
+    app.quit();
+  }
+}
+
+async function bootstrapInner() {
   // Dynamically import the COMPILED server (ESM). In dev this requires a prior
   // `npm run build`; the `electron:dev` script ensures that.
   // The server ships at <APP_ROOT>/dist/src/web/server.js in both dev and prod.
+  // APP_ROOT is the project root in dev, or app.getAppPath() (= .../app.asar)
+  // in a packaged build — Electron patches fs to read inside .asar transparently.
+  const APP_ROOT_DBG = isDev ? '(dev)' : app.getAppPath();
   const serverModulePath = join(APP_ROOT, 'dist', 'src', 'web', 'server.js');
+  console.error('[jdec-electron] APP_ROOT=' + APP_ROOT_DBG + ' serverModulePath=' + serverModulePath);
   if (!existsSync(serverModulePath)) {
-    dialog.showErrorBox(
-      'jdec-local — server not built',
-      'The compiled server was not found at:\n  ' +
-        serverModulePath +
-        '\n\n' +
+    throw new Error(
+      'Compiled server not found at:\n  ' + serverModulePath + '\n\n' +
         (isDev ? 'Run `npm run build` first.' : 'This packaged app is incomplete.'),
     );
-    app.quit();
-    return;
   }
-  const serverMod = await import(pathToFileURL(serverModulePath).href);
+  // import() needs a file:// URL on Windows. For packaged .asar paths, the URL
+  // is file:///.../app.asar/dist/src/web/server.js — ESM loader handles it.
+  const serverImportUrl = pathToFileURL(serverModulePath).href;
+  console.error('[jdec-electron] importing: ' + serverImportUrl);
+  const serverMod = await import(serverImportUrl);
   const startWebServer: (port?: number, host?: string) => import('node:http').Server =
     serverMod.startWebServer;
+  if (typeof startWebServer !== 'function') {
+    throw new Error(
+      'startWebServer is not a function (got ' + typeof startWebServer + '). ' +
+        'Module exports: ' + Object.keys(serverMod).join(', '),
+    );
+  }
   // Port 0 = let the OS pick a free port; startWebServer calls listen() itself,
   // so we just wait for the 'listening' event and then read the actual port back.
   const httpServer = startWebServer(0, '127.0.0.1');
@@ -144,7 +176,7 @@ function createWindow() {
     title: 'jdec-local',
     autoHideMenuBar: false,
     webPreferences: {
-      preload: join(__dirname, 'preload.js'),
+      preload: join(__dirname, '..', 'electron', 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,

@@ -13,6 +13,7 @@ directories:
 files:
   - "dist-electron/**/*"
   - "dist/src/**/*"
+  - "electron/preload.cjs"
   - "package.json"
   - "node_modules/**/*"
 
