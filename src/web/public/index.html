@@ -314,6 +314,9 @@
   <div class="col l3 tree-container">
     <div style="padding: 4px 8px; font-size: 11px; color: rgba(0,0,0,.5); border-bottom: 1px solid rgba(0,0,0,.08); background: #f9f9f9">
       <span id="treeCount">—</span> classes
+      <label id="showDepsWrap" style="display:none; float:right; cursor:pointer" title="Spring Boot fat JAR detected — toggling this reveals the 43k+ bundled dependency classes inside BOOT-INF/lib/*.jar (will slow the tree)">
+        <input type="checkbox" id="showDepsChk" onchange="renderTree()"> show deps
+      </label>
     </div>
     <input class="tree-search" id="treeFilter" placeholder="filter classes…" oninput="renderTree()" />
     <div id="tree"></div>
@@ -474,6 +477,16 @@ function onOpened(s) {
   // Store scope classification so source-export can show what was skipped.
   S.sourceScope = s.source_scope || null;
   refreshScopeMenu();
+  // Spring Boot / nested-dep JARs: hide BOOT-INF/lib/*.jar dependency classes
+  // from the tree by default (a typical fat JAR has tens of thousands of them
+  // and rendering 45k DOM nodes freezes the UI). User can toggle them on via
+  // the "show deps" checkbox, which appears only when deps exist.
+  const sc = S.sourceScope;
+  const hasDeps = sc && (sc.is_spring_boot || (sc.has_nested && (sc.lib_classes || 0) > 0));
+  const wrap = document.getElementById('showDepsWrap');
+  if (wrap) wrap.style.display = hasDeps ? '' : 'none';
+  const chk = document.getElementById('showDepsChk');
+  if (chk) chk.checked = false; // reset on every open
   document.getElementById('select_file').style.display = 'none';
   const bf = document.getElementById('browse_files');
   bf.classList.add('show');
@@ -611,10 +624,29 @@ function renderTree() {
   if (countEl) countEl.textContent = String(S.entryMap.size);
   if (!S.sessionId) return;
   const filter = document.getElementById('treeFilter').value.toLowerCase();
-  const allEntries = Array.from(S.entryMap.values());
+  // ★ Spring Boot / fat-JAR scope: by default hide BOOT-INF/lib/*.jar contents
+  //   from the tree. The user can flip the "show deps" checkbox to reveal them.
+  //   This is a display-only filter — the entries are still in S.entryMap and
+  //   the decompile API still works on them by full path; we just don't render
+  //   43k DOM nodes upfront. The boot loader (org/springframework/boot/loader)
+  //   is also hidden by default since it's not user code.
+  const showDeps = document.getElementById('showDepsChk')?.checked;
+  const isLibOrLoader = (p) => p.startsWith('BOOT-INF/lib/') || p.startsWith('org/springframework/boot/loader/');
+  const visibleEntries = () => {
+    if (showDeps) return Array.from(S.entryMap.values());
+    const out = [];
+    for (const e of S.entryMap.values()) {
+      if (isLibOrLoader(e.path)) continue;
+      out.push(e);
+    }
+    return out;
+  };
+  const allEntries = visibleEntries();
   const filtered = filter
     ? allEntries.filter((e) => e.path.toLowerCase().includes(filter))
     : allEntries;
+  // Show a count reflecting what's actually rendered
+  if (countEl) countEl.textContent = String(filtered.length);
   const data = buildTreeData(filtered);
   // Sort: META-INF first, folders before files, alphabetical — JDec's Q()/X()
   sortTree(data);
