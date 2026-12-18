@@ -5,6 +5,14 @@ export interface JarEntry {
   /** Path inside the archive, e.g. "com/example/Foo.class" or "META-INF/MANIFEST.MF". */
   path: string;
   bytes: Uint8Array;
+  /**
+   * True when `bytes` was deliberately dropped to save memory (e.g. classes
+   * inside a Spring Boot fat JAR's BOOT-INF/lib/*.jar). When true, callers
+   * that need the actual bytes must call {@link resolveEntryBytes} — which
+   * re-extracts the entry from the archive buffer kept in {@link OpenedJar.rootBuffer}.
+   * Browse/list operations only need the path, so they ignore this.
+   */
+  lazy?: boolean;
 }
 
 export interface OpenedJar {
@@ -28,6 +36,20 @@ export interface OpenedJar {
   maxMajor: number;
   /** Count of .class entries that failed to parse (bad magic / truncated). */
   unreadableClasses: number;
+  /**
+   * The original (post-Spring-Boot-prefix-strip) archive buffer, retained ONLY
+   * when some entries were marked `lazy` and `lazyEntries` is non-empty.
+   * Used by {@link resolveEntryBytes} to re-extract a single entry on demand.
+   * Released by {@link releaseRootBuffer} once no longer needed.
+   */
+  rootBuffer?: Uint8Array;
+  /**
+   * Map of dotted-or-path key -> the raw bytes of the parent nested archive
+   * that contains this lazy entry, so {@link resolveEntryBytes} can re-extract
+   * a single class from a specific nested jar without re-walking everything.
+   * Keyed by full entry path prefix (e.g. "BOOT-INF/lib/spring-core-6.1.jar").
+   */
+  lazyParentArchives?: Map<string, { archivePath: string; buffer: Uint8Array }>;
 }
 
 // Matches META-INF/versions/<N>/<base-path> — multi-release JAR versioned classes.
@@ -52,6 +74,11 @@ const MAX_ENTRY_BYTES = 256 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 const MAX_NESTING_DEPTH = 8;
 
+// Sentinel zero-byte buffer used for lazy entries (Spring Boot fat JARs).
+// Re-using one shared empty buffer avoids allocating 43k empty ArrayBuffers
+// for an 87MB Spring Boot admin JAR's lib classes.
+const EMPTY_BYTES = new Uint8Array(0);
+
 /**
  * Unzip a JAR/ZIP buffer, expanding nested archives recursively.
  * JAR is just a ZIP; we never execute anything, only decompress.
@@ -64,8 +91,29 @@ export function openJarBuffer(data: Uint8Array, filename = 'upload.jar'): Opened
   // Fast path: a bare .class file (not inside any archive).
   // Detect by the Java class magic 0xCAFEBABE and/or .class filename,
   // and confirm the data is not a ZIP (ZIP starts with 0x504B0304 "PK\x03\x04").
-  const isZip = data.length >= 4 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04;
+  let isZip = data.length >= 4 && data[0] === 0x50 && data[1] === 0x4b && data[2] === 0x03 && data[3] === 0x04;
   const isClassMagic = data.length >= 4 && data[0] === 0xca && data[1] === 0xfe && data[2] === 0xba && data[3] === 0xbe;
+
+  // ★ Spring Boot "fully executable" JAR handling.
+  // spring-boot-maven-plugin with <executable>true</executable> (or
+  // <layout>ZIP</layout>) prepends a bash startup script to the JAR so the
+  // file can be run as ./app.jar. The real ZIP content starts later, at the
+  // first PK\x03\x04 local-file header. `java -jar` skips the prefix; we must
+  // too, otherwise unzipSync sees "#!/bin/bash" and bails out as "not a ZIP".
+  // We scan at most the first 2 MB for the signature (scripts are typically a
+  // few KB; 2 MB is a safe upper bound that won't miss on real fat JARs).
+  if (!isZip && !isClassMagic && data.length > 4) {
+    const SCAN_LIMIT = Math.min(data.length, 2 * 1024 * 1024);
+    for (let i = 0; i + 4 <= SCAN_LIMIT; i++) {
+      if (data[i] === 0x50 && data[i + 1] === 0x4b && data[i + 2] === 0x03 && data[i + 3] === 0x04) {
+        // Found the real ZIP start. Slice from here — the central directory
+        // at the tail is already at the right absolute offset for this slice.
+        data = data.subarray(i);
+        isZip = true;
+        break;
+      }
+    }
+  }
 
   if (isClassMagic && !isZip) {
     // Bare .class — use the filename (basename) as the entry path so the
@@ -95,7 +143,24 @@ export function openJarBuffer(data: Uint8Array, filename = 'upload.jar'): Opened
   let maxMajor = 0;
   let unreadableClasses = 0;
 
-  function walk(zipData: Uint8Array, prefix: string, depth: number) {
+  // Preflight: detect Spring Boot fat-JAR layout so we can mark the bundled
+  // BOOT-INF/lib/*.jar contents as lazy (drop their bytes from memory; ~300MB
+  // for a typical fat JAR) and re-extract them on demand when actually needed.
+  // Without this, opening an 87MB Spring Boot admin JAR OOMs at 4GB heap.
+  let isSpringBootFat = false;
+  try {
+    const top = unzipSync(data, { filter: (f) => f.size <= 4 * 1024 && /BOOT-INF\/classes\//.test(f.name) });
+    isSpringBootFat = Object.keys(top).some((n) => n.startsWith('BOOT-INF/classes/'));
+  } catch {
+    // If the preflight unzip fails, the main walk below will fail too; ignore here.
+  }
+  // For lazy re-extraction we keep the root archive buffer around. We only
+  // retain it when there's something lazy to resolve later (otherwise we waste
+  // ~90MB of RAM for nothing on plain JARs that have no nested deps).
+  const lazyParentArchives = new Map<string, { archivePath: string; buffer: Uint8Array }>();
+  let droppedLazyBytes = 0;
+
+  const walk = (zipData: Uint8Array, prefix: string, depth: number, lazyParent: boolean) => {
     let files: Record<string, Uint8Array>;
     try {
       files = unzipSync(zipData, {
@@ -110,16 +175,22 @@ export function openJarBuffer(data: Uint8Array, filename = 'upload.jar'): Opened
 
     for (const [path, bytes] of Object.entries(files)) {
       const full = prefix ? `${prefix}/${path}` : path;
-      totalBytes += bytes.byteLength;
-      if (totalBytes > MAX_TOTAL_BYTES) {
-        throw new Error('Archive exceeds 1GB uncompressed budget (possible zip bomb).');
-      }
 
       if (ARCHIVE_EXT.test(path)) {
         nested.push(full);
         if (depth < MAX_NESTING_DEPTH) {
+          // Spring Boot memory-saving: for BOOT-INF/lib/*.jar we keep the
+          // archive buffer (so we can later re-extract a single class on
+          // demand) but ask the recursive walk to mark ALL its child entries
+          // lazy — they won't retain their own bytes.
+          const isLibArchive = (isSpringBootFat && full.startsWith('BOOT-INF/lib/')) || lazyParent;
+          if (isLibArchive && !lazyParent) {
+            // Only record the buffer at the lib-jar boundary (the first lazy
+            // level); deeper nesting re-uses the parent's buffer via the map.
+            lazyParentArchives.set(full, { archivePath: full, buffer: bytes });
+          }
           try {
-            walk(bytes, full, depth + 1);
+            walk(bytes, full, depth + 1, isLibArchive);
           } catch {
             // A corrupt nested archive should not kill the whole open.
           }
@@ -134,26 +205,83 @@ export function openJarBuffer(data: Uint8Array, filename = 'upload.jar'): Opened
           multiReleaseSkipped++;
           continue; // don't add to entries or classes
         }
-        const entry: JarEntry = { path: full, bytes };
-        all.push(entry);
-        classes.push(entry);
-        // Track Java version range from the class file's major_version field.
-        const major = readMajorVersion(bytes);
-        if (major === 0) {
-          unreadableClasses++;
+        // Spring Boot memory-saving: classes inside a BOOT-INF/lib/*.jar (and
+        // ONLY those — app/loader class bytes are kept) become lazy. We still
+        // read the major_version (cheap, 2 bytes) for the version-range stat
+        // but drop the bytes themselves.
+        if (lazyParent) {
+          const entry: JarEntry = { path: full, bytes: EMPTY_BYTES, lazy: true };
+          all.push(entry);
+          classes.push(entry);
+          droppedLazyBytes += bytes.byteLength;
+          totalBytes += bytes.byteLength; // count toward budget but don't retain
+          if (totalBytes > MAX_TOTAL_BYTES) {
+            throw new Error('Archive exceeds 1GB uncompressed budget (possible zip bomb).');
+          }
+          const major = readMajorVersion(bytes);
+          if (major === 0) {
+            unreadableClasses++;
+          } else {
+            if (minMajor === 0 || major < minMajor) minMajor = major;
+            if (major > maxMajor) maxMajor = major;
+          }
         } else {
-          if (minMajor === 0 || major < minMajor) minMajor = major;
-          if (major > maxMajor) maxMajor = major;
+          const entry: JarEntry = { path: full, bytes };
+          all.push(entry);
+          classes.push(entry);
+          totalBytes += bytes.byteLength;
+          if (totalBytes > MAX_TOTAL_BYTES) {
+            throw new Error('Archive exceeds 1GB uncompressed budget (possible zip bomb).');
+          }
+          // Track Java version range from the class file's major_version field.
+          const major = readMajorVersion(bytes);
+          if (major === 0) {
+            unreadableClasses++;
+          } else {
+            if (minMajor === 0 || major < minMajor) minMajor = major;
+            if (major > maxMajor) maxMajor = major;
+          }
         }
       } else {
-        all.push({ path: full, bytes });
+        // Resource (text/xml/properties/...). Keep bytes outright for app
+        // resources; for resources inside BOOT-INF/lib jars we skip entirely
+        // (they're transitive dep resources, e.g. META-INF of a dep jar).
+        if (lazyParent) {
+          // Skip: don't even add the resource to entries — saves memory and
+          // also avoids polluting the tree with dep resources.
+          totalBytes += bytes.byteLength;
+          droppedLazyBytes += bytes.byteLength;
+        } else {
+          all.push({ path: full, bytes });
+          totalBytes += bytes.byteLength;
+          if (totalBytes > MAX_TOTAL_BYTES) {
+            throw new Error('Archive exceeds 1GB uncompressed budget (possible zip bomb).');
+          }
+        }
       }
     }
-  }
+  };
 
-  walk(data, '', 0);
+  walk(data, '', 0, false);
 
-  return { entries: all, classEntries: classes, nestedJars: nested, filename, totalBytes, multiReleaseSkipped, minMajor, maxMajor, unreadableClasses };
+  // Only retain the per-lib-jar buffers when there really are lazy entries to
+  // resolve later. Plain JARs (no Spring Boot, no nested deps) get an empty
+  // map and we don't hold anything extra in memory.
+  const hasLazy = lazyParentArchives.size > 0;
+  return {
+    entries: all,
+    classEntries: classes,
+    nestedJars: nested,
+    filename,
+    totalBytes,
+    multiReleaseSkipped,
+    minMajor,
+    maxMajor,
+    unreadableClasses,
+    // Retained for on-demand re-extraction of lazy entries. Callers should
+    // release these (releaseRootBuffer) when the session closes.
+    lazyParentArchives: hasLazy ? lazyParentArchives : undefined,
+  };
 }
 
 /** "com/example/Foo.class" -> "com.example.Foo" */
@@ -164,6 +292,57 @@ export function pathToClassName(path: string): string {
 /** "com.example.Foo" -> "com/example/Foo.class" */
 export function classNameToPath(name: string): string {
   return `${name.replace(/\./g, '/')}.class`;
+}
+
+/**
+ * Resolve the actual bytes of a lazy entry on demand.
+ *
+ * Lazy entries (Spring Boot fat JAR lib classes) had their bytes dropped at
+ * open time to save memory. This re-extracts the single entry from the cached
+ * parent archive buffer (the BOOT-INF/lib/*.jar that contained it).
+ *
+ * Returns the freshly-decompressed bytes, or EMPTY_BYTES if the entry can't
+ * be re-extracted (parent archive was released/corrupt/missing).
+ *
+ * Performance: each call unzips the parent lib jar again. To avoid repeated
+ * work across many calls into the same lib jar, callers may want to cache
+ * the extracted bytes themselves (e.g. classCache in sessions.ts).
+ */
+export function resolveEntryBytes(jar: OpenedJar, entry: JarEntry): Uint8Array {
+  if (!entry.lazy) return entry.bytes;
+  const parents = jar.lazyParentArchives;
+  if (!parents || parents.size === 0) return EMPTY_BYTES;
+  // Find the parent lib archive that contains this entry. The entry's path
+  // is "<libJarPath>/<innerPath>"; the lib jar path is the longest prefix in
+  // the parents map that's a prefix of entry.path + '/'.
+  let bestKey: string | null = null;
+  for (const key of parents.keys()) {
+    if (entry.path.startsWith(key + '/')) {
+      if (!bestKey || key.length > bestKey.length) bestKey = key;
+    }
+  }
+  if (!bestKey) return EMPTY_BYTES;
+  const parent = parents.get(bestKey)!;
+  // Re-extract just this single entry from the parent archive.
+  try {
+    const inner = entry.path.slice(bestKey.length + 1); // strip "lib.jar/"
+    const all = unzipSync(parent.buffer, { filter: (f) => f.name === inner });
+    return all[inner] || EMPTY_BYTES;
+  } catch {
+    return EMPTY_BYTES;
+  }
+}
+
+/**
+ * Release the retained root/parent archive buffers held for lazy re-extraction.
+ * Call this when the session is closed so the ~tens-of-MB of lib-jar buffers
+ * don't leak across many opens.
+ */
+export function releaseRootBuffer(jar: OpenedJar): void {
+  if (jar.lazyParentArchives) {
+    jar.lazyParentArchives.clear();
+    jar.lazyParentArchives = undefined;
+  }
 }
 
 /**

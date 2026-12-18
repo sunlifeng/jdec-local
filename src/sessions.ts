@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { openJarBuffer, pathToClassName, type OpenedJar, type JarEntry } from './jar.js';
+import { openJarBuffer, pathToClassName, resolveEntryBytes, type OpenedJar, type JarEntry } from './jar.js';
 import { parseClass, type AnyClassFile } from './classfile.js';
 
 export interface JarSession {
@@ -107,7 +107,11 @@ export function getClassFile(session: JarSession, className: string): AnyClassFi
   if (!entry) return null;
   let cf: AnyClassFile;
   try {
-    cf = parseClass(entry.bytes);
+    // Lazy entries (Spring Boot fat JAR lib classes) have their bytes dropped
+    // at open time to save memory — re-extract on demand here. The classCache
+    // above means this only happens once per class per session.
+    const bytes = entry.lazy ? resolveEntryBytes(session.jar, entry) : entry.bytes;
+    cf = parseClass(bytes);
   } catch {
     return null;
   }

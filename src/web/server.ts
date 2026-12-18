@@ -230,15 +230,32 @@ async function handleApi(req: Req, res: Res, url: URL) {
     const pattern = q.get('pattern') || undefined;
     const offset = parseInt(q.get('offset') || '0', 10);
     const limit = parseInt(q.get('limit') || '200', 10);
-    let names = listClassNames(session);
+    // ★ scope filter: app (default) / all / loader — for Spring Boot fat JARs
+    //   this skips BOOT-INF/lib/*.jar dependency classes by default. The UI's
+    //   class tree calls this endpoint; the MCP list_classes tool mirrors it.
+    const scopeParam = (q.get('scope') as 'app' | 'all' | 'loader' | null) || 'app';
+    const classification = classifyClasses(session.jar);
+    const scopedEntries = filterByScope(session.jar.classEntries, classification, scopeParam);
+    let names = scopedEntries.map((e) => pathToClassName(e.path));
     if (pattern) {
       const p = pattern.toLowerCase();
       names = names.filter((n) => n.toLowerCase().includes(p));
     }
+    names.sort();
     const total = names.length;
     const slice = names.slice(offset, offset + Math.min(limit, 500));
     return sendJson(req, res, 200, {
       items: slice.map((name) => ({ name, kind: 'class' })),
+      scope: {
+        requested: scopeParam,
+        is_spring_boot: classification.isSpringBoot,
+        has_nested: classification.hasNested,
+        total_in_scope: total,
+        total_in_jar: session.jar.classEntries.length,
+        app_classes: classification.counts.app,
+        lib_classes: classification.counts.lib,
+        loader_classes: classification.counts.loader,
+      },
       page: { offset, limit, total },
     });
   }

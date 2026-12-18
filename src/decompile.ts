@@ -6,6 +6,7 @@ import { join, dirname, basename, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { findClassEntry, getClassFile, type JarSession } from './sessions.js';
+import { resolveEntryBytes, type JarEntry } from './jar.js';
 import { utf8, findMethod } from './classfile.js';
 
 export type Engine = 'vineflower' | 'cfr' | 'procyon' | 'fernflower';
@@ -98,7 +99,13 @@ export async function decompile(
   // O(1) lookup via the open-time innerClassIndex (built once when the JAR opens).
   const basePath = entry.path.replace(/\.class$/i, ''); // "com/example/Foo"
   const innerEntries = session.innerClassIndex.get(basePath) ?? [];
-  const allEntries = [entry, ...innerEntries];
+  // Resolve lazy bytes (Spring Boot fat JAR lib classes) BEFORE handing to
+  // engines — runEngine writes ent.bytes to disk and sha256 keys the cache on
+  // ent.bytes, so a 0-byte lazy entry would silently break both.
+  const materialize = (e: JarEntry): JarEntry =>
+    e.lazy ? { path: e.path, bytes: resolveEntryBytes(session.jar, e) } : e;
+  const allEntries = [materialize(entry), ...innerEntries.map(materialize)];
+  const mainEntry = allEntries[0]; // for cache key
 
   // Build the fallback chain: requested engine first, then the rest in order.
   const chain: Engine[] = [requested, ...ALL_ENGINES.filter((e) => e !== requested)];
@@ -114,7 +121,7 @@ export async function decompile(
       attempts.push({ engine, ok: false, error: 'engine jar not installed' });
       continue;
     }
-    const cacheKey = `${sha256(entry.bytes)}:${engine}`;
+    const cacheKey = `${sha256(mainEntry.bytes)}:${engine}`;
     const cached = fullClassCache.get(cacheKey);
     if (cached !== undefined) {
       attempts.push({ engine, ok: true, cached: true });
