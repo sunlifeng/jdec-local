@@ -12,7 +12,7 @@ Open local JARs and `.class` files, browse classes, search strings, disassemble 
 
 ## Why
 
-Cloud-based decompilers (like [jdec.app](https://jdec.app)) are convenient but require uploading your JARs and are capped (100 decompilations/month, 50 MB/JAR). jdec-local runs entirely on your machine, so:
+Cloud-based decompilers are convenient but require uploading your JARs and are typically capped (e.g. 100 decompilations/month, 50 MB/JAR). jdec-local runs entirely on your machine, so:
 
 - **Privacy** — closed-source / vendor JARs never leave your machine.
 - **No limits** — no quota, no rate limit, no size cap (memory permitting).
@@ -350,7 +350,7 @@ jdec/
 ```
 
 **Layering** mirrors the analysis in `../java-class-tools-analysis.md`:
-- `java-class-tools` (MIT) — .class structure parse + instruction disassembly (same lib JDec uses)
+- `java-class-tools` (MIT) — `.class` structure parse + instruction disassembly
 - `fflate` — JAR/ZIP decompression
 - `Vineflower` (Apache-2.0) — the actual decompilation (the default engine; CFR/Procyon/Fernflower provide the fallback chain in Phase 2)
 - `@modelcontextprotocol/sdk` — MCP stdio server
@@ -360,7 +360,7 @@ jdec/
 - **Phase 2** ✅ — multi-engine + fallback ( Vineflower / CFR / Procyon / Fernflower ); `find_references`, `external_refs`, `list_static_initializers`, `reachability`
 - **Phase 3** ✅ — local Web UI: drag-drop open, tree browser, multi-engine decompiled view, bytecode viewer, string search, security scan, reachability tracer
 - **Desktop** ✅ — Electron app: native menu/dialogs/deep-links, in-process server, optional bundled Temurin JRE (portable + full builds), source-package ZIP export
-- **Phase 4** — REST API documentation (OpenAPI) parity with `api.jdec.app/public/v1`; the `src/web/server.ts` already implements the same shape informally
+- **Phase 4** — REST API documentation (OpenAPI) parity with reference online decompiler services' public v1 API; the `src/web/server.ts` already implements the same shape informally
 
 ## License
 
