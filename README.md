@@ -6,13 +6,13 @@
 [![Platform](https://img.shields.io/badge/platform-windows%20%7C%20linux%20%7C%20macos-lightgrey)](#requirements)
 [![Java](https://img.shields.io/badge/java-17%2B-orange)](#requirements)
 
-A **local, self-hosted** Java decompiler MCP server — open JARs on your own machine instead of uploading them anywhere.
+A **local, self-hosted** Java decompiler MCP server — open JARs and `.class` files directly on your machine.
 
 Open local JARs and `.class` files, browse classes, search strings, disassemble bytecode, and decompile to Java source — **all on your own machine, nothing uploaded, no quota.**
 
 ## Why
 
-Cloud-based decompilers are convenient but require uploading your JARs and are typically capped (e.g. 100 decompilations/month, 50 MB/JAR). jdec-local runs entirely on your machine, so:
+jdec-local keeps the whole workflow on-device:
 
 - **Privacy** — closed-source / vendor JARs never leave your machine.
 - **No limits** — no quota, no rate limit, no size cap (memory permitting).
