@@ -6,13 +6,13 @@
 [![Platform](https://img.shields.io/badge/platform-windows%20%7C%20linux%20%7C%20macos-lightgrey)](#requirements)
 [![Java](https://img.shields.io/badge/java-17%2B-orange)](#requirements)
 
-A **local, self-hosted** Java decompiler MCP server — the first step of cloning [jdec.app](https://jdec.app) for local use.
+A **local, self-hosted** Java decompiler MCP server — open JARs on your own machine instead of uploading them anywhere.
 
 Open local JARs and `.class` files, browse classes, search strings, disassemble bytecode, and decompile to Java source — **all on your own machine, nothing uploaded, no quota.**
 
 ## Why
 
-[jdec.app](https://jdec.app) is great, but its MCP server is remote (you upload JARs) and capped (100 decompilations/month, 50 MB/JAR). This clone runs entirely locally, so:
+Cloud-based decompilers (like [jdec.app](https://jdec.app)) are convenient but require uploading your JARs and are capped (100 decompilations/month, 50 MB/JAR). jdec-local runs entirely on your machine, so:
 
 - **Privacy** — closed-source / vendor JARs never leave your machine.
 - **No limits** — no quota, no rate limit, no size cap (memory permitting).
@@ -20,7 +20,7 @@ Open local JARs and `.class` files, browse classes, search strings, disassemble 
 
 ## Status — Phase 1 + 2 + 3 (MCP server + advanced analysis + Web UI)
 
-A complete local jdec.app clone: **MCP server** (15 tools) **+ Web UI** (drag-drop, tree browser, multi-engine decompiler, bytecode viewer, string search, security scan).
+A complete local Java decompiler: **MCP server** (15 tools) **+ Web UI** (drag-drop, tree browser, multi-engine decompiler, bytecode viewer, string search, security scan).
 
 | Tool / Endpoint | What it does | MCP | Web |
 |---|---|---|---|
@@ -59,7 +59,7 @@ For plain JARs with bundled nested archives (not Spring Boot), classes inside th
 | **Procyon** | 0.6.0 | Apache-2.0 | GitHub release / JitPack | Good for Java 8 generics & enums |
 | **Fernflower** | IntelliJ 243.28141.41 | Apache-2.0 | JetBrains IntelliJ repo | IntelliJ's baseline engine |
 
-When you call `decompile` without specifying `engine`, it defaults to Vineflower. If Vineflower fails on a class, it automatically falls back to CFR → Procyon → Fernflower (mirroring JDec's "Auto" mode). The `attempts` field in the result shows which engines were tried.
+When you call `decompile` without specifying `engine`, it defaults to Vineflower. If Vineflower fails on a class, it automatically falls back to CFR → Procyon → Fernflower. The `attempts` field in the result shows which engines were tried.
 
 ## Requirements
 
@@ -352,13 +352,13 @@ jdec/
 **Layering** mirrors the analysis in `../java-class-tools-analysis.md`:
 - `java-class-tools` (MIT) — .class structure parse + instruction disassembly (same lib JDec uses)
 - `fflate` — JAR/ZIP decompression
-- `Vineflower` (Apache-2.0) — the actual decompilation (one of JDec's 4 engines; CFR/Procyon/Fernflower to follow in Phase 2)
+- `Vineflower` (Apache-2.0) — the actual decompilation (the default engine; CFR/Procyon/Fernflower provide the fallback chain in Phase 2)
 - `@modelcontextprotocol/sdk` — MCP stdio server
 
 ## Roadmap
 
 - **Phase 2** ✅ — multi-engine + fallback ( Vineflower / CFR / Procyon / Fernflower ); `find_references`, `external_refs`, `list_static_initializers`, `reachability`
-- **Phase 3** ✅ — local Web UI (jdec.app clone): drag-drop open, tree browser, multi-engine decompiled view, bytecode viewer, string search, security scan, reachability tracer
+- **Phase 3** ✅ — local Web UI: drag-drop open, tree browser, multi-engine decompiled view, bytecode viewer, string search, security scan, reachability tracer
 - **Desktop** ✅ — Electron app: native menu/dialogs/deep-links, in-process server, optional bundled Temurin JRE (portable + full builds), source-package ZIP export
 - **Phase 4** — REST API documentation (OpenAPI) parity with `api.jdec.app/public/v1`; the `src/web/server.ts` already implements the same shape informally
 
