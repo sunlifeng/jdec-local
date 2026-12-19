@@ -6,6 +6,14 @@ appId: app.jdec.local
 productName: jdec-local
 copyright: Copyright (c) 2026
 
+# Keep only the two locale .pak files actually useful here:
+#   en-US — Chromium's default/fallback locale (DevTools, default error pages)
+#   zh-CN — local user base; also covers DevTools UI if the OS locale is zh-CN
+# Drops the other 53 Chromium locale packs (~39 MB) that this app never shows.
+electronLanguages:
+  - en-US
+  - zh-CN
+
 directories:
   output: dist-app
   buildResources: build
