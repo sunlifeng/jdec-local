@@ -8,3 +8,6 @@ jre/
 engines/*.jar
 *.log
 
+
+# Third-party reference assets (jdec.app scrape) ¡ª analysis only, not for redistribution
+reference/
