@@ -1,5 +1,11 @@
 # jdec-local
 
+[![CI](https://github.com/sunlifeng/jdec-local/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/sunlifeng/jdec-local/actions/workflows/ci.yml?query=branch%3Amaster)
+[![Release](https://img.shields.io/github/v/release/sunlifeng/jdec-local?include_prereleases)](https://github.com/sunlifeng/jdec-local/releases)
+[![License](https://img.shields.io/badge/license-mixed-blue)](#license)
+[![Platform](https://img.shields.io/badge/platform-windows%20%7C%20linux%20%7C%20macos-lightgrey)](#requirements)
+[![Java](https://img.shields.io/badge/java-17%2B-orange)](#requirements)
+
 A **local, self-hosted** Java decompiler MCP server — the first step of cloning [jdec.app](https://jdec.app) for local use.
 
 Open local JARs and `.class` files, browse classes, search strings, disassemble bytecode, and decompile to Java source — **all on your own machine, nothing uploaded, no quota.**
@@ -355,5 +361,26 @@ jdec/
 - **Phase 3** ✅ — local Web UI (jdec.app clone): drag-drop open, tree browser, multi-engine decompiled view, bytecode viewer, string search, security scan, reachability tracer
 - **Desktop** ✅ — Electron app: native menu/dialogs/deep-links, in-process server, optional bundled Temurin JRE (portable + full builds), source-package ZIP export
 - **Phase 4** — REST API documentation (OpenAPI) parity with `api.jdec.app/public/v1`; the `src/web/server.ts` already implements the same shape informally
+
+## License
+
+This project's own source (under `src/`, `electron/`, `scripts/`, `test/`) is released under the **MIT License** — see `LICENSE` if present, or the commit history for authorship.
+
+Bundled third-party components retain their own licenses:
+
+| Component | License | Used for |
+|---|---|---|
+| [Vineflower](https://github.com/Vineflower/vineflower) 1.12.0 | Apache-2.0 | Default decompiler engine |
+| [CFR](https://github.com/leibnitz27/cfr) 0.152 | MIT | Decompiler fallback |
+| [Procyon](https://github.com/mstrobel/procyon) 0.6.0 | Apache-2.0 | Decompiler fallback |
+| Fernflower (IntelliJ baseline) | Apache-2.0 | Decompiler fallback |
+| [fflate](https://github.com/101arrowz/fflate) | MIT | JAR/ZIP decompression |
+| [java-class-tools](https://github.com/cantido/java-class-tools) | MIT | `.class` parse + bytecode disasm |
+| [zod](https://github.com/colinhacks/zod) | MIT | MCP schema validation |
+| [@modelcontextprotocol/sdk](https://github.com/modelcontextprotocol/modelcontextprotocol) | MIT | MCP stdio server |
+| [Electron](https://www.electronjs.org/) | MIT (Chromium: BSD-3 etc.) | Desktop shell |
+| [Eclipse Temurin](https://adoptium.net/) JRE (full build only) | GPL-2.0 w/ Classpath Exception | Bundled Java runtime |
+
+Engine JARs and the bundled JRE are **not checked into this repository** — `download-engines` / `prepare-jre` fetch them at build time. This repo contains only first-party source + build configuration.
 
 See `../jdec-local-analysis.md` for the full feasibility analysis and design.

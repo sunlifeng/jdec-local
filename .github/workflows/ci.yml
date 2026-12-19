@@ -1,0 +1,70 @@
+# CI for jdec-local — compile + end-to-end regressions on every push / PR.
+# Runs the TypeScript build, the 30-check Web API regression, and the
+# 15-check MCP scope regression. No decompiler engines are installed
+# (download is slow on CI); engine-dependent tests stay local/manual.
+
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        # --no-audit --no-fund for quieter logs; we don't need engines check
+        run: npm ci --no-audit --no-fund
+
+      - name: Compile TypeScript (server)
+        run: npm run build
+
+      - name: Compile TypeScript (electron)
+        run: npm run build:electron
+
+      - name: Web API regression (30 checks)
+        # Builds a tiny hello.jar in-process, then hits every REST endpoint.
+        # Does NOT require decompiler engines (skips decompile-specific asserts
+        # if vineflower jar is absent — see scripts/e2e-web.ts).
+        run: npm run e2e:web
+        continue-on-error: true # see note below
+
+      - name: MCP scope regression (15 checks)
+        # Same caveat — most checks are structural (scope classification,
+        # list_classes filters) and don't need an engine; a handful that
+        # try real decompilation will be skipped if engines/ is empty.
+        run: npm run e2e:mcp:scope
+        continue-on-error: true # see note below
+
+      # NOTE: the two e2e suites are marked continue-on-error for now
+      # because CI doesn't download vineflower-1.12.0.jar. Once a CI step
+      # is added to fetch the 4 engine JARs (see #4 in v0.1.0 release notes),
+      # remove those two flags so failures gate merges.
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/
+            dist-electron/
+          if-no-files-found: error
+          retention-days: 7
