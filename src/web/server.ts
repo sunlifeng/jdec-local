@@ -14,7 +14,7 @@ import {
   listSessions,
   listClassNames,
   getClassFile,
-} from '../sessions.js';
+} from '@jdec-local/core';
 import {
   listMembers,
   formatBytecode,
@@ -23,7 +23,7 @@ import {
   modifierNames,
   utf8,
   dumpConstantPool,
-} from '../classfile.js';
+} from '@jdec-local/core';
 import {
   decompile,
   availableEngines,
@@ -32,7 +32,7 @@ import {
   hasEngine,
   ENGINES_DIR,
   type Engine,
-} from '../decompile.js';
+} from '@jdec-local/core';
 import {
   findReferences,
   externalReferences,
@@ -40,12 +40,12 @@ import {
   reachability,
   searchSymbols,
   listStrings,
-} from '../analysis.js';
-import { pathToClassName, classifyClasses, filterByScope } from '../jar.js';
-import { editStringConstant, editUtf8Direct, scanConstantPool, repackJar, TAG_NAMES } from '../class-edit.js';
+} from '@jdec-local/core';
+import { pathToClassName, classifyClasses, filterByScope } from '@jdec-local/core';
+import { editStringConstant, editUtf8Direct, scanConstantPool, repackJar, TAG_NAMES } from '@jdec-local/core';
 import { zipSync } from 'fflate';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { JarSession } from '../sessions.js';
+import type { JarSession } from '@jdec-local/core';
 
 type Req = IncomingMessage;
 type Res = ServerResponse;

@@ -7,7 +7,7 @@ jre/
 .jre-tmp/
 engines/*.jar
 *.log
+*.tsbuildinfo
 
-
-# Third-party reference assets (jdec.app scrape) ¡ª analysis only, not for redistribution
+# Third-party reference assets â€” analysis only, not for redistribution
 reference/

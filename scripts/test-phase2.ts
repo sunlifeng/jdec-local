@@ -1,12 +1,12 @@
 // Phase 2 test: exercise find_references, external_refs, list_static_initializers,
 // and reachability against app.jar (Foo, Bar, Sneaky, Hello).
-import { openJar } from '../src/sessions.js';
+import { openJar } from '@jdec-local/core';
 import {
   findReferences,
   externalReferences,
   listStaticInitializers,
   reachability,
-} from '../src/analysis.js';
+} from '@jdec-local/core';
 
 async function main() {
   const session = await openJar('test/app.jar');

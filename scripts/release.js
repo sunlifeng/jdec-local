@@ -202,7 +202,7 @@ npm run build
 \`\`\`
 
 Output goes to \`dist/src/\`. Entry points:
-- MCP server: \`node dist/src/index.js\`
+- MCP server: \`node packages/mcp/dist/index.js\`
 - Web UI: \`node dist/src/web/main.js\`
 
 ### 4. Run
@@ -222,7 +222,7 @@ npm start            # stdio transport
 
 Register with Claude Code:
 \`\`\`bash
-claude mcp add jdec -- "node" "/path/to/jdec-local/dist/src/index.js"
+claude mcp add jdec -- "node" "/path/to/jdec-local/packages/mcp/dist/index.js"
 \`\`\`
 
 ## Verify with tests

@@ -20,7 +20,11 @@ directories:
 
 files:
   - "dist-electron/**/*"
-  - "dist/src/**/*"
+  - "dist/src/web/**/*"
+  - "packages/core/dist/**/*"
+  - "packages/mcp/dist/**/*"
+  - "packages/core/package.json"
+  - "packages/mcp/package.json"
   - "electron/preload.cjs"
   - "package.json"
   - "node_modules/**/*"

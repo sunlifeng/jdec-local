@@ -137,7 +137,7 @@ Add this server via **stdio** (simplest, runs locally):
 
 ```bash
 # Claude Code CLI:
-claude mcp add jdec -- "node" "D:\demoapp\jdec\dist\index.js"
+claude mcp add jdec -- "node" "D:\demoapp\jdec\packages\mcp\dist\index.js"
 ```
 
 Or in Cursor / Codex MCP config (`~/.cursor/mcp.json` or similar):
@@ -147,7 +147,7 @@ Or in Cursor / Codex MCP config (`~/.cursor/mcp.json` or similar):
   "mcpServers": {
     "jdec": {
       "command": "node",
-      "args": ["D:\\demoapp\\jdec\\dist\\index.js"]
+      "args": ["D:\\demoapp\\jdec\\packages\\mcp\\dist\\index.js"]
     }
   }
 }
@@ -169,7 +169,7 @@ npx tsx src\index.ts    # stdio MCP server, TypeScript directly
 
 ```powershell
 npm run build           # tsc -> dist/
-node dist\index.js      # the published entry point
+node packages\mcp\dist\index.js      # the published entry point
 ```
 
 ## Docker
@@ -213,10 +213,10 @@ The MCP server uses stdio, not HTTP. Run it with an overridden command:
 
 ```powershell
 # Interactive MCP over stdio:
-docker run -i --rm jdec-local node dist/src/index.js
+docker run -i --rm jdec-local node packages/mcp/dist/index.js
 
 # Register with Claude Code:
-claude mcp add jdec -- "docker" "run" "-i" "--rm" "jdec-local" "node" "dist/src/index.js"
+claude mcp add jdec -- "docker" "run" "-i" "--rm" "jdec-local" "node" "packages/mcp/dist/index.js"
 ```
 
 ### Verify

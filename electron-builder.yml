@@ -20,7 +20,11 @@ directories:
 # Files placed inside the app bundle (asar), next to package.json.
 files:
   - "dist-electron/**/*"
-  - "dist/src/**/*"
+  - "dist/src/web/**/*"
+  - "packages/core/dist/**/*"
+  - "packages/mcp/dist/**/*"
+  - "packages/core/package.json"
+  - "packages/mcp/package.json"
   - "electron/preload.cjs"
   - "package.json"
   # Production runtime deps are auto-pruned (devDependencies stripped).

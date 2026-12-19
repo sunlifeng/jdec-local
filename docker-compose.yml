@@ -36,7 +36,7 @@ services:
   #   build: .
   #   image: jdec-local:latest
   #   container_name: jdec-local-mcp
-  #   command: ["node", "dist/src/index.js"]
+  #   command: ["node", "packages/mcp/dist/index.js"]
   #   stdin_open: true
   #   # No ports — MCP uses stdio, not HTTP
   #   restart: "no"

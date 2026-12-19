@@ -1,6 +1,6 @@
 // Test: decompile with each available engine, and method slicing.
-import { openJar } from '../src/sessions.js';
-import { decompile, availableEngines, ALL_ENGINES, hasEngine } from '../src/decompile.js';
+import { openJar } from '@jdec-local/core';
+import { decompile, availableEngines, ALL_ENGINES, hasEngine } from '@jdec-local/core';
 
 async function main() {
   const session = await openJar('test/hello.jar');

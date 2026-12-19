@@ -1,9 +1,9 @@
 // End-to-end smoke test that does NOT go through MCP: it calls the core modules
 // directly against a tiny test JAR. Run with: npm run smoke
-import { openJar, listClassNames, getClassFile } from '../src/sessions.js';
-import { listMembers, formatBytecode, className, utf8 } from '../src/classfile.js';
-import { decompile } from '../src/decompile.js';
-import { pathToClassName } from '../src/jar.js';
+import { openJar, listClassNames, getClassFile } from '@jdec-local/core';
+import { listMembers, formatBytecode, className, utf8 } from '@jdec-local/core';
+import { decompile } from '@jdec-local/core';
+import { pathToClassName } from '@jdec-local/core';
 
 async function main() {
   const jarPath = process.argv[2] ?? 'test/hello.jar';

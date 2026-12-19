@@ -1,18 +1,21 @@
 {
   "name": "jdec-local",
   "version": "0.1.0",
-  "description": "Local Java decompiler MCP server — a self-hosted JDec clone. Open local JARs and decompile classes with Vineflower, without uploading anything.",
+  "description": "Local Java decompiler — MCP server + Web UI + Electron desktop app. Self-hosted, no cloud upload.",
   "type": "module",
   "main": "dist-electron/main.js",
   "bin": {
-    "jdec-mcp": "dist/src/index.js"
+    "jdec-mcp": "packages/mcp/dist/index.js"
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -b",
     "build:electron": "tsc -p electron/tsconfig.json",
     "build:all": "npm run build && npm run build:electron",
-    "start": "node dist/src/index.js",
-    "dev": "tsx src/index.ts",
+    "start": "node packages/mcp/dist/index.js",
+    "dev": "tsx packages/mcp/src/index.ts",
     "setup": "npm ci && npm run download-engines && npm run build",
     "smoke": "tsx scripts/smoke.ts",
     "test:phase2": "tsx scripts/test-phase2.ts",
@@ -22,7 +25,7 @@
     "e2e:engines": "tsx scripts/e2e-4engines.ts",
     "e2e:phase2": "tsx scripts/e2e-phase2.ts",
     "web": "tsx src/web/main.ts",
-    "web:build": "tsc && node dist/src/web/main.js",
+    "web:build": "npm run build && node dist/src/web/main.js",
     "e2e:web": "tsx scripts/e2e-web.ts",
     "download-engines": "node scripts/download-engines.js",
     "download-engines:ps1": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/download-engines.ps1",
@@ -33,9 +36,11 @@
     "dist": "npm run build:all && electron-builder --config electron-builder.yml",
     "dist:full": "npm run prepare-jre && npm run build:all && electron-builder --config electron-builder.full.yml",
     "dist:win": "npm run build:all && electron-builder --config electron-builder.yml --win",
-    "dist:win:full": "npm run prepare-jre && npm run build:all && electron-builder --config electron-builder.full.yml --win"
+    "dist:win:full": "npm run prepare-jre && npm run build:all && electron-builder --config electron-builder.full.yml --win",
+    "publish:mcp": "npm publish --access public --workspace packages/mcp"
   },
   "dependencies": {
+    "@jdec-local/core": "^0.1.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "fflate": "^0.8.4",
     "java-class-tools": "^1.3.3",

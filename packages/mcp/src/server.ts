@@ -7,7 +7,7 @@ import {
   listClassNames,
   getClassFile,
   listSessions,
-} from '../sessions.js';
+} from '@jdec-local/core';
 import {
   className as classNameOf,
   listMembers,
@@ -15,8 +15,8 @@ import {
   formatBytecode,
   iterStrings,
   modifierNames,
-} from '../classfile.js';
-import { decompile, ENGINES_DIR, type Engine, availableEngines, engineVersion, ALL_ENGINES, hasEngine } from '../decompile.js';
+} from '@jdec-local/core';
+import { decompile, ENGINES_DIR, type Engine, availableEngines, engineVersion, ALL_ENGINES, hasEngine } from '@jdec-local/core';
 import {
   findReferences,
   externalReferences,
@@ -24,8 +24,8 @@ import {
   reachability,
   searchSymbols,
   listStrings,
-} from '../analysis.js';
-import { pathToClassName, classifyClasses, filterByScope, type ClassScope } from '../jar.js';
+} from '@jdec-local/core';
+import { pathToClassName, classifyClasses, filterByScope, type ClassScope } from '@jdec-local/core';
 import { ConstantType } from 'java-class-tools';
 
 type ToolResult = { content: Array<{ type: 'text'; text: string }> };

@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 
-const serverPath = resolve('dist/src/index.js');
+const serverPath = resolve('packages/mcp/dist/index.js');
 const jarPath = resolve('test/hello.jar');
 
 const child = spawn('node', [serverPath], { stdio: ['pipe', 'pipe', 'pipe'] });

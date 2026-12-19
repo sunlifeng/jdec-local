@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { copyFileSync, existsSync } from 'node:fs';
 
-const serverPath = resolve('dist/src/index.js');
+const serverPath = resolve('packages/mcp/dist/index.js');
 // Use the synthetic Spring Boot fat JAR built earlier; fall back to app.jar
 // (which has no nested deps — scope should be a no-op there).
 const sbJarSrc = 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\opencode\\springboot-app.jar';
