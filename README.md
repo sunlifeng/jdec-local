@@ -22,6 +22,18 @@ jdec-local keeps the whole workflow on-device:
 
 A complete local Java decompiler: **MCP server** (15 tools) **+ Web UI** (drag-drop, tree browser, multi-engine decompiler, bytecode viewer, string search, security scan).
 
+### Three ways to run, one codebase
+
+All three use the same core engine (`@jdec-local/core`) and the same decompiler fallback chain (Vineflower → CFR → Procyon → Fernflower). Pick based on how you work:
+
+| Mode | Command | Where the UI lives | Best for |
+|---|---|---|---|
+| **Desktop app** | download [the v0.1.0 installer](https://github.com/sunlifeng/jdec-local/releases/tag/v0.1.0) and run the exe | Native Electron window | End users who don't want Node / a terminal |
+| **Web UI (Node)** | `npm install -g jdec-web` *(once published)* — or clone & `npm run web` | `http://localhost:8787` in any browser | Server / SSH-tunnel / headless machines; users who prefer a browser tab |
+| **MCP server** | `npm install -g jdec-mcp` *(once published)* — see [`jdec-mcp-v0.1.0`](https://github.com/sunlifeng/jdec-local/releases/tag/jdec-mcp-v0.1.0) | No UI — AI coding assistant calls it over stdio | Claude Code / Cursor / Codex users driving decompilation from their AI tool |
+
+If you only have the desktop installer and want the Web UI instead: no extra download needed — the Electron app runs the same web server in-process. Run the exe with `--web` (planned; not in v0.1.0) to start the server without opening a window. For now, run from source by following [Run the Web UI](#run-the-web-ui-phase-3).
+
 | Tool / Endpoint | What it does | MCP | Web |
 |---|---|---|---|
 | `open_jar` / `POST /api/open` | Open local JAR/.class by path (reports Spring Boot / nested-dep scope) | ✅ | ✅ |
