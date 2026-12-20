@@ -1,8 +1,7 @@
 {
   "name": "@jdec-local/core",
   "version": "0.1.0",
-  "private": true,
-  "description": "Shared core for jdec-local: JAR/class parsing, decompilation, analysis. Internal workspace package, not published.",
+  "description": "Core Java decompiler modules: JAR/`.class` parsing, multi-engine decompilation (Vineflower / CFR / Procyon / Fernflower), Spring Boot scope classification, bytecode analysis, on-demand engine download. Used by jdec-mcp.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -34,9 +33,45 @@
     "./class-edit": {
       "types": "./dist/class-edit.d.ts",
       "import": "./dist/class-edit.js"
+    },
+    "./engines": {
+      "types": "./dist/engines.d.ts",
+      "import": "./dist/engines.js"
     }
   },
   "files": ["dist", "README.md"],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "java",
+    "decompiler",
+    "vineflower",
+    "cfr",
+    "procyon",
+    "fernflower",
+    "bytecode",
+    "class-file",
+    "jar",
+    "spring-boot",
+    "reverse-engineering"
+  ],
+  "license": "MIT",
+  "author": "feng",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sunlifeng/jdec-local.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/sunlifeng/jdec-local",
+  "bugs": {
+    "url": "https://github.com/sunlifeng/jdec-local/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "fflate": "^0.8.4",
     "java-class-tools": "^1.3.3"
